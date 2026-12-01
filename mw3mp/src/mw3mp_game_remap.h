@@ -25,10 +25,10 @@
 #define MW2_IN_GAME_DVAR 0x82713608u
 #define MW2_DVAR_VALUE_OFFSET 8
 
-// First tests: the SDK's Xenos GPU emulation (slow: MW2 drew its menu at 5-6 fps that way, technical.md), which
-// translates the game's shaders at run time. The native renderer needs mw3mp_shaders.spvpack, built from the disc's
-// fastfiles by a shader tool that does not read IW5 zones yet. mw2mp_renderer = "native" in mw3mp.toml overrides it.
-#define MW2_DEFAULT_RENDERER "xenos"
+// The native renderer, as MW2's default, now that tools/mw3/build_mw3mp_shaders.sh builds mw3mp_shaders.spvpack from the
+// disc's fastfiles. Test 2 ran on the SDK's Xenos GPU emulation (menus fine, a match far too slow to load):
+// mw2mp_renderer = "xenos" in mw3mp.toml goes back to it.
+#define MW2_DEFAULT_RENDERER "native"
 
 // The shader library and pipeline cache: named apart from MW2's.
 #define MW2MP_SHADER_LIBRARY_FILE "mw3mp_shaders.spvpack"
