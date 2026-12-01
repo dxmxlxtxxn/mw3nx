@@ -94,4 +94,5 @@ endif()
 
 # sdmc:/switch/mw3mp/mw3mp.nro (hbmenu shows one NRO per folder): falls back to sdmc:/switch/mw2mp's game/, update/
 # and user/ folders (mw2mp/src/mw2mp_app.h); mw3mp_shaders.spvpack/.spvidx beside the NRO.
-rexglue_switch_add_nro(mw3mp NAME "mw2nx campaign" AUTHOR "kyokoxdev" VERSION "0.0.1")
+# The Homebrew Menu shows NAME and AUTHOR. Built on mw2nx by kyokoxdev (README.md, Créditos).
+rexglue_switch_add_nro(mw3mp NAME "MW3NX Multiplayer" AUTHOR "mw3nx (base: mw2nx by kyokoxdev)" VERSION "0.0.1")
