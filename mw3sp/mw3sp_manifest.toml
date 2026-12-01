@@ -1,0 +1,11 @@
+# MW3 campaign and Special Ops (TU24 default.xex, iw5sp_ship) for ReXGlue v0.10.0, as mw3mp_manifest.toml.
+
+[project]
+name = "mw3sp"
+sdk_version = "1.0.3"
+game_root = "../work/load_tu24"
+
+[entrypoint]
+file_path = "../work/load_tu24/default.xex"
+out_directory_path = "generated/default"
+includes = ["overrides.toml", "gaps.toml"]

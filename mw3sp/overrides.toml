@@ -1,0 +1,34 @@
+# ============================================================================
+#  MW3 campaign (TU24 default.xex, iw5sp_ship) - manual declarations for the
+#  codegen. Every address here needs evidence from the TU24 image.
+# ============================================================================
+
+cr_as_local = true
+xer_as_local = true
+ctr_as_local = true
+non_volatile_as_local = true
+vector_scratch_as_local = true
+
+# --- setjmp / longjmp (root keys: must stay ABOVE [functions]) ---------------
+# 0x824CBB90: lis r4; lwz r0; mtctr; bnectr; mflr r0; mfcr r4; stfd f14,0(r3)... as MP's 0x8255A310.
+# 0x824CC5C0: mflr r0; stwu r1,-0x50(r1); ... lfd f14,0(r7) at 0x824CC5FC, as MP's 0x8255B0B0.
+setjmp_address = 0x824CBB90
+longjmp_address = 0x824CC5C0
+
+# mfmsr/mtmsrd as mw3mp: checked by tools/mw3/msr_regions_check.py after the first codegen.
+skip_msr = true
+
+[functions]
+
+# --- Standalone functions the analyzer never claimed -------------------------
+# MP's 0x8238CE98 / MW2's 0x82368AE8 (same body): after the thunk `addi r3,r3,0x6C; b 0x82277520`; reached only by the
+# tail branch in the bdz jump ladder at 0x8227CBBC.
+"0x82278880" = { }   # lis r8,0x8200; lwz r11,0x40(r3); lfs f13,0x44(r3) ...     <- 0x8227CBBC
+
+# --- Native C library functions ([rexcrt]) -----------------------------------
+[rexcrt]
+# Keys named as mw2mp/overrides.toml: the codegen calls rexcrt_<key>, defined once in mw2mp/src/mw2mp_crt.cpp.
+#  0x824C9FE0 memcpy: std r3,-8(r1); clrlwi r6,r3,29; dcbt r0,r4 (as MP's 0x82558550).
+mw2mp_memcpy = 0x824C9FE0
+#  0x824C9E80 memset: addi r0,r5,1; mtctr r0; ori r6,r3,0 (as MP's 0x82558350).
+mw2mp_memset = 0x824C9E80
