@@ -34,8 +34,9 @@ skip_msr = true
 
 # --- Native C library functions ([rexcrt]) -----------------------------------
 [rexcrt]
+# Keys named as mw2mp/overrides.toml: the codegen calls rexcrt_<key>, defined once in mw2mp/src/mw2mp_crt.cpp.
 #  0x82558550 memcpy, CRT (836 call sites). std r3,-8(r1); clrlwi r6,r3,29; dcbt r0,r4 -- same body as MW2's 0x8241A9F0.
-mw3mp_memcpy = 0x82558550
+mw2mp_memcpy = 0x82558550
 #  0x82558350 memset, CRT (726 call sites). addi r0,r5,1; mtctr r0; ori r6,r3,0 (cursor r6, r3 never written);
 #    rlwimi r4,r4,8,16,23 at 0x82558374 replicates the byte -- same as MW2's 0x8241A890.
-mw3mp_memset = 0x82558350
+mw2mp_memset = 0x82558350

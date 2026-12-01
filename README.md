@@ -47,7 +47,7 @@ la canalización de shaders y el empaquetado; lo que cambia son las direcciones 
 | Herramientas de compilación (ReXGlue, xexdump) | ✅ Hecho |
 | Traducción del multijugador a C++ (26.373 funciones) | ✅ Hecho, sin errores de análisis |
 | Adaptación de los parches de mw2nx a las direcciones de MW3 | 🟡 Lo esencial hecho ([docs/MW3.md](docs/MW3.md)) |
-| Código específico de MW3 (`mw3mp/src`) | ⏳ Pendiente |
+| Programa `mw3mp` (fuentes de mw2nx + direcciones de MW3) | ✅ Hecho, pendiente de compilar |
 | Compilación para Switch (devkitA64 + libnx) | ⏳ Pendiente |
 | Biblioteca de shaders desde los fastfiles de MW3 | ⏳ Pendiente |
 | Menú principal en una Switch real | ⏳ Pendiente |

@@ -45,7 +45,8 @@
 
 #include "mw2mp_preset.h"
 
-#if !(defined(MW2_CAMPAIGN) && MW2_CAMPAIGN)
+// MW3 (mw3mp_game_remap.h) has a different dvar_t and its own addresses: no dvar pool, LOD or scene hooks yet.
+#if !(defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) && !defined(MW3_GAME)
 #define MW2_DVAR_POOL 0x837A5890u
 #define MW2_DVAR_COUNT 0x837A0868u
 #define MW2_XMODEL_LOD_FOR_DIST 1
@@ -593,6 +594,8 @@ REX_EXTERN(__imp__sub_8238E5D0);
 REX_HOOK_RAW(sub_8238E5D0) {
   ScaleScene(ctx, base, __imp__sub_8238E5D0);
 }
+#elif defined(MW3_GAME)
+// MW3: the scene setup to scale is not mapped yet (docs/MW3.md); the scene draws at full size.
 #else
 REX_EXTERN(__imp__sub_823C3DD0);
 REX_HOOK_RAW(sub_823C3DD0) {

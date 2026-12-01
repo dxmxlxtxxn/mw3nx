@@ -152,6 +152,10 @@ namespace mw2mp::preset {
 #ifndef MW2_IN_GAME_DVAR
 #define MW2_IN_GAME_DVAR 0x825A590Cu
 #endif
+// Where dvar_t keeps the current value: +12 in MW2 (both programs); MW3 sets +8 (mw3mp_game_remap.h).
+#ifndef MW2_DVAR_VALUE_OFFSET
+#define MW2_DVAR_VALUE_OFFSET 12
+#endif
 bool ClientInGame() {
   constexpr uint32_t kClInGameDvar = MW2_IN_GAME_DVAR;
   uint8_t* const base = rex::system::kernel_memory()->virtual_membase();
@@ -161,7 +165,7 @@ bool ClientInGame() {
     return false;  // the campaign: a level is loading or none is loaded (mw2sp_game_remap.h)
   }
 #endif
-  return dvar && base[dvar + 12] != 0;
+  return dvar && base[dvar + MW2_DVAR_VALUE_OFFSET] != 0;
 }
 // mw2nx: false. FrontEnd() arms BO2's campaign front-end shortcuts (mw2mp_native_front_end_no_prepass and _reuse);
 // answered true, they ran in matches: the prepass skip dropped every colour-masked depth-writing draw, MW2's sun

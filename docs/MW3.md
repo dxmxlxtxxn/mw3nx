@@ -16,6 +16,7 @@ to **TU24 = 0.0.24.2**) by static recompilation, on top of mw2nx (MW2's port, sa
 | 1 | Host tools (rexglue, xexdump) | done (`REXGLUE_HOST_HEADLESS=ON`, LLVM 21) |
 | 2 | Codegen of `default_mp.xex` | done: 26,373 functions, 2 hand-declared, 0 analysis errors |
 | 3 | MW2 hooks mapped to MW3 addresses | essentials done (table below); optional ones left |
+| 3b | `mw3mp/` program: shared mw2mp/src + `mw3mp_game_remap.h` (MW3_GAME branches) | done; pre-build checks pass, edited sources syntax-check for MW3 and MW2 with host clang |
 | 4 | Switch build (devkitA64 + libnx) | blocked: pkg.devkitpro.org answers 403 to this environment |
 | 5 | Shader library from MW3 fastfiles | to do (zone reader for IW5) |
 | 6 | Main menu on hardware | — |
@@ -58,3 +59,12 @@ Found by preprocessing `mw2mp/src` with the campaign and reference branches off 
 
 Tools: `tools/mw3/xref.py` (strings, lis+lo16 references, bl callers, owning function from .pdata),
 `tools/inspect/ppc_dis.py`.
+
+## The mw3mp program
+
+`mw3mp/CMakeLists.txt` builds `mw2mp/src` (as `mw2sp` does for MW2's campaign) with `mw3mp/src/mw3mp_game_remap.h`
+forced in. MW3's addresses sit in `#elif defined(MW3_GAME)` branches of the shared files, so MW2 still builds
+unchanged. Also in the remap header: XAudio's mixer entries (`0x82505918`, `0x825059E0`), cl_ingame
+(`0x82713608`, value at +8), the NRO folder (`/switch/mw3mp`) and the shader library name (`mw3mp_shaders.spvpack`).
+Settings keep their `mw2mp_*` names (`mw3mp.toml`). Not built for MW3: `mw2mp_gsc.cpp` (script mods); compiled out:
+the native cull, the lighting volume hooks, the graphics presets' dvar pool, LOD and scene-scale hooks.

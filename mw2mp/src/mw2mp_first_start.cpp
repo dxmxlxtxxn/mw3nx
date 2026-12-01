@@ -28,6 +28,19 @@ namespace fs = std::filesystem;
 
 namespace {
 
+#if defined(MW3_GAME)
+constexpr char kGameNote[] =
+    "Put the files of your own Modern Warfare 3 disc here (everything on the disc except $SystemUpdate),\n"
+    "plus default.xexp and default_mp.xexp from Title Update 24.\n"
+    "The PC setup script lays all of this out from your ISO; no game files come with mw3nx.\n";
+constexpr char kUpdateNote[] =
+    "Put the rest of Title Update 24 here (the .ff and .pak files of tu00000002_00000000).\n"
+    "The PC setup script extracts it from your own update file.\n";
+constexpr char kTitleUpdate[] = "Title Update 24";
+constexpr char kProject[] = "mw3nx";
+#else
+constexpr char kTitleUpdate[] = "Title Update 6";
+constexpr char kProject[] = "mw2nx";
 constexpr char kGameNote[] =
     "Put the files of your own Modern Warfare 2 disc here (everything on the disc except $SystemUpdate),\n"
     "plus default.xexp and default_mp.xexp from Title Update 6.\n"
@@ -35,6 +48,7 @@ constexpr char kGameNote[] =
 constexpr char kUpdateNote[] =
     "Put the rest of Title Update 6 here: patch_mp.ff, dlc1_ui_mp.ff and dlc2_ui_mp.ff.\n"
     "The PC setup script downloads it after it has checked your disc.\n";
+#endif
 
 void WriteNote(const fs::path& path, const char* text) {
   std::error_code ec;
@@ -102,8 +116,8 @@ class MissingFilesScreen final : public rex::ui::ImGuiDialog {
       const ImU32 grey = IM_COL32(170, 170, 170, 255);
       const ImU32 orange = IM_COL32(230, 140, 20, 255);
       line("GAME FILES MISSING", scale_title, white, 56.0f);
-      line(MW2_CAMPAIGN ? "The Campaign needs these files from your own disc and Title Update 6:"
-                        : "Multiplayer needs these files from your own disc and Title Update 6:",
+      line(std::string(MW2_CAMPAIGN ? "The Campaign" : "Multiplayer") + " needs these files from your own disc and " +
+               kTitleUpdate + ":",
            scale_text, grey, 40.0f);
       const size_t shown = std::min<size_t>(missing_.size(), 10);
       for (size_t i = 0; i < shown; ++i) {
@@ -113,7 +127,8 @@ class MissingFilesScreen final : public rex::ui::ImGuiDialog {
         line("... and " + std::to_string(missing_.size() - shown) + " more", scale_text, orange, 28.0f);
       }
       y += std::floor(24.0f * unit);
-      line("Run the mw2nx setup script on your PC with your ISO, then copy what it makes to", scale_text, grey, 28.0f);
+      line(std::string("Run the ") + kProject + " setup script on your PC with your ISO, then copy what it makes to",
+           scale_text, grey, 28.0f);
       line(ForPlayer(folder_), scale_text, white, 40.0f);
       line("The game checks again every few seconds and starts once everything is there.", scale_text, grey, 28.0f);
       line("You can also close it with HOME, copy the files and start it again.", scale_text, grey, 28.0f);
@@ -139,7 +154,11 @@ void PrepareInstallFolder(const fs::path& folder) {
   fs::create_directories(folder / "game", ec);
   fs::create_directories(folder / "update", ec);
   WriteNote(folder / "game" / "PUT_YOUR_DISC_FILES_HERE.txt", kGameNote);
+#if defined(MW3_GAME)
+  WriteNote(folder / "update" / "PUT_TITLE_UPDATE_24_HERE.txt", kUpdateNote);
+#else
   WriteNote(folder / "update" / "PUT_TITLE_UPDATE_6_HERE.txt", kUpdateNote);
+#endif
 }
 
 std::vector<std::string> MissingFiles(const fs::path& folder) {
@@ -154,7 +173,12 @@ std::vector<std::string> MissingFiles(const fs::path& folder) {
     needed.push_back(folder / "game" / "code_post_gfx_mp.ff");
     needed.push_back(folder / "game" / "default_mp.xex");
     needed.push_back(folder / "game" / "default_mp.xexp");
+#if defined(MW3_GAME)
+    // TU24's multiplayer patch zones (tu00000002_00000000); the disc's own zones are checked by code_post_gfx_mp.ff.
+    for (const char* name : {"patch_mp.ff", "patch_ui_mp.ff"}) {
+#else
     for (const char* name : {"patch_mp.ff", "dlc1_ui_mp.ff", "dlc2_ui_mp.ff"}) {
+#endif
       needed.push_back(folder / "update" / name);
     }
   }

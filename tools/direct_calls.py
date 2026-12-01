@@ -32,8 +32,10 @@ GEN = os.path.join(ROOT, "mw2mp", "generated", "default_mp")
 # generated code counts mw2mp/src's addresses and mw2sp/src's.
 MW2MP_SOURCES = [os.path.join(ROOT, "mw2mp", "src"), os.path.join(ROOT, "mw2mp", "CMakeLists.txt"),
                  os.path.join(ROOT, "sdk", "src"), os.path.join(ROOT, "sdk", "include")]
-# MW3 multiplayer: its own hooks in mw3mp/src plus the SDK's.
-MW3MP_SOURCES = [os.path.join(ROOT, "mw3mp", "src"), os.path.join(ROOT, "mw3mp", "CMakeLists.txt"),
+# MW3 multiplayer builds mw2mp/src too (its MW3_GAME branches name MW3's addresses), plus mw3mp/src and the SDK.
+# MW2's addresses there only keep a few MW3 calls indirect: never wrong.
+MW3MP_SOURCES = [os.path.join(ROOT, "mw2mp", "src"), os.path.join(ROOT, "mw3mp", "src"),
+                 os.path.join(ROOT, "mw3mp", "CMakeLists.txt"),
                  os.path.join(ROOT, "sdk", "src"), os.path.join(ROOT, "sdk", "include")]
 MW2SP_SOURCES = MW2MP_SOURCES + [os.path.join(ROOT, "mw2sp", "src"), os.path.join(ROOT, "mw2sp", "CMakeLists.txt")]
 SKIP_EXT = (".a", ".o", ".obj", ".png", ".jpg", ".bin", ".lib", ".dll", ".exe", ".pdb", ".spv")

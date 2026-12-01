@@ -1516,6 +1516,10 @@ REX_HOOK_RAW(sub_820B72C0) {
 // wait restarts its 5 s window and keeps waiting.
 #if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
 REX_HOOK_RAW(sub_820CD488) {
+#elif defined(MW3_GAME)
+// MW3 TU24: sub_820B7A48, called by the D3D wait sub_820A0110 once cmplwi r11,0x1388 (5000 ms) fails; sets
+// device+11069 |= 3 and returns 0 when a debugger is attached (lwz 0x83F80EC8), as MW2's.
+REX_HOOK_RAW(sub_820B7A48) {
 #else
 REX_HOOK_RAW(sub_820EBBA0) {
 #endif

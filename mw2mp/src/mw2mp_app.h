@@ -30,6 +30,10 @@
 #ifndef MW2_APP_NAME
 #define MW2_APP_NAME "mw2mp"
 #endif
+// The NRO's fallback game folder (mw2sp shares mw2mp's; MW3 has its own, mw3mp_game_remap.h).
+#ifndef MW2_NRO_GAME_FOLDER
+#define MW2_NRO_GAME_FOLDER "/switch/mw2mp"
+#endif
 
 #if REX_PLATFORM_SWITCH
 // libnx's (switch.h's typedefs collide with rex): starts the bsd service that BSD sockets need on Horizon.
@@ -207,8 +211,8 @@ class Mw2mpApp : public rex::ReXApp {
     // own: fall back to mw2mp's folder. Rooted "/switch/..." (newlib's default device is the SD), not "sdmc:/...":
     // libstdc++ treats "sdmc:/..." as relative and std::filesystem::absolute (Runtime::SetupVfs) prepends the cwd.
     if (!installed && !std::filesystem::is_directory(dir / "game", ec) &&
-        std::filesystem::is_directory("/switch/mw2mp/game", ec)) {
-      dir = "/switch/mw2mp";
+        std::filesystem::is_directory(MW2_NRO_GAME_FOLDER "/game", ec)) {
+      dir = MW2_NRO_GAME_FOLDER;
       paths.config_path = dir / MW2_APP_NAME ".toml";
     }
     if (dir.empty()) {

@@ -40,6 +40,9 @@ REXCVAR_DEFINE_BOOL(mw2mp_native_volume_by_writes, true, "MW2",
                     "writes it, instead of hashing it on every update (checked against the hash). false = hashing")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+// MW3: the volume's writers are not mapped yet (docs/MW3.md): no hooks, and UpdateVolume hashes the volume as with
+// mw2mp_native_volume_by_writes = false.
+#if !defined(MW3_GAME)
 #if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
 #define MW2_VOLUME_WRITER sub_8239F480
 #define MW2_VOLUME_WRITER_IMP __imp__sub_8239F480
@@ -64,6 +67,7 @@ REX_EXTERN(MW2_VOLUME_WRITER_IMP);
 #endif
 
 REX_EXTERN(MW2_VOLUME_FILL_IMP);
+#endif  // !MW3_GAME
 
 namespace mw2mp::volume_writes {
 namespace {
@@ -89,6 +93,9 @@ uint32_t Physical(uint32_t guest_address) {
 }
 
 bool On() {
+#if defined(MW3_GAME)
+  return false;
+#endif
   static const bool on = REXCVAR_GET(mw2mp_native_volume_by_writes);
   return on;
 }
@@ -151,6 +158,7 @@ void Missed(uint32_t physical_page) {
 
 }  // namespace mw2mp::volume_writes
 
+#if !defined(MW3_GAME)
 // The game's own code, then the marks of what it wrote.
 REX_HOOK_RAW(MW2_VOLUME_WRITER) {
   using namespace mw2mp::volume_writes;
@@ -180,3 +188,4 @@ REX_HOOK_RAW(MW2_VOLUME_FILL) {
   }
   Mark(Physical(brick + lo), hi + 4 - lo);
 }
+#endif  // !MW3_GAME

@@ -57,6 +57,8 @@ REXCVAR_DEFINE_BOOL(mw2mp_native_cull, true, "MW2",
                     "(\"[native_cull]\" lines). false = the game's code only")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
+// MW3: the bounds-tree cull is not mapped yet (docs/MW3.md); nothing below is built and the game's code culls.
+#if !defined(MW3_GAME)
 #if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
 #define MW2_CULL_FN sub_823D1598
 REX_EXTERN(__imp__sub_823D1598);
@@ -458,3 +460,4 @@ REX_HOOK_RAW(MW2_CULL_FN) {
     Report();
   }
 }
+#endif  // !MW3_GAME
