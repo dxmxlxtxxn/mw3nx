@@ -17,9 +17,9 @@ to **TU24 = 0.0.24.2**) by static recompilation, on top of mw2nx (MW2's port, sa
 | 2 | Codegen of `default_mp.xex` | done: 26,373 functions, 2 hand-declared, 0 analysis errors |
 | 3 | MW2 hooks mapped to MW3 addresses | essentials done (table below); optional ones left |
 | 3b | `mw3mp/` program: shared mw2mp/src + `mw3mp_game_remap.h` (MW3_GAME branches) | done; pre-build checks pass, edited sources syntax-check for MW3 and MW2 with host clang |
-| 4 | Switch build (devkitA64 + libnx) | blocked: pkg.devkitpro.org answers 403 to this environment |
+| 4 | Switch build (devkitA64 + libnx) | done: `mw3mp.nro` (45 MB) builds; devkitA64 from the devkitpro/devkita64 image, Mesa NVK by `tools/mw3/build_mesa_cloud.sh` |
 | 5 | Shader library from MW3 fastfiles | to do (zone reader for IW5) |
-| 6 | Main menu on hardware | — |
+| 6 | Main menu on hardware | first test build out (Xenos GPU emulation by default, `MW2_DEFAULT_RENDERER`) |
 
 ## Codegen findings (mw3mp/overrides.toml)
 

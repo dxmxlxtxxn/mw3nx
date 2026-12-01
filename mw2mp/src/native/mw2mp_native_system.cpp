@@ -40,7 +40,11 @@
 #include <rex/ui/vulkan/provider.h>
 #include <rex/ui/windowed_app_context.h>
 
-REXCVAR_DEFINE_STRING(mw2mp_renderer, "native", "MW2",
+// MW3 starts on the GPU emulation until its shader library exists (mw3mp_game_remap.h).
+#ifndef MW2_DEFAULT_RENDERER
+#define MW2_DEFAULT_RENDERER "native"
+#endif
+REXCVAR_DEFINE_STRING(mw2mp_renderer, MW2_DEFAULT_RENDERER, "MW2",
                       "Graphics path: \"xenos\" (GPU emulation plugin), \"native\" (the native renderer) "
                       "or \"skeleton\" (keeps the game running, draws a test color)")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
