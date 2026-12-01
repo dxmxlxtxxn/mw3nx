@@ -68,3 +68,10 @@ unchanged. Also in the remap header: XAudio's mixer entries (`0x82505918`, `0x82
 (`0x82713608`, value at +8), the NRO folder (`/switch/mw3mp`) and the shader library name (`mw3mp_shaders.spvpack`).
 Settings keep their `mw2mp_*` names (`mw3mp.toml`). Not built for MW3: `mw2mp_gsc.cpp` (script mods); compiled out:
 the native cull, the lighting volume hooks, the graphics presets' dvar pool, LOD and scene-scale hooks.
+
+## Pending for the NSP (requested)
+
+- **Name:** "Call of Duty: Modern Warfare 3" in the NACP of both programs (the HOME menu title), not mw3mp / mw3sp.
+- **Cover and icon:** the user's own image, passed to `tools/make_nsp.py --icon` as a local file, as mw2nx does
+  (`docs/images/icon.jpg` is git-ignored). Never committed: game art is not ours to distribute.
+- Keys: the user's own `prod.keys`, passed at build time and deleted afterwards; never committed.
