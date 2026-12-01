@@ -1,0 +1,15 @@
+# ============================================================================
+#  MW3 multiplayer (TU24 default_mp.xex, iw5mp_ship) - manual declarations
+#  for the codegen. Every address here needs evidence from the TU24 image.
+# ============================================================================
+
+# Register locals, as mw2mp/overrides.toml.
+cr_as_local = true
+xer_as_local = true
+ctr_as_local = true
+non_volatile_as_local = true
+vector_scratch_as_local = true
+
+# setjmp_address / longjmp_address and skip_msr: to be found in the TU24 image.
+
+[functions]

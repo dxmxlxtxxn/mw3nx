@@ -1,0 +1,11 @@
+# MW3 multiplayer (Xbox 360, TU24 default_mp.xex, iw5mp_ship) for ReXGlue v0.10.0, following mw2mp_manifest.toml.
+
+[project]
+name = "mw3mp"
+sdk_version = "0.10.0"
+game_root = "../work/load_tu24"
+
+[entrypoint]
+file_path = "../work/load_tu24/default_mp.xex"
+out_directory_path = "generated/default_mp"
+includes = ["overrides.toml", "gaps.toml"]

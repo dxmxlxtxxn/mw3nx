@@ -299,7 +299,14 @@ set(SDL_DUMMYVIDEO OFF CACHE BOOL "" FORCE)
 
 # Linux video and audio backends. Both video drivers are always built so the
 # one in use stays a runtime choice.
-if(UNIX AND NOT APPLE)
+option(REXGLUE_HOST_HEADLESS "Build host tools without X11/Wayland (codegen only)" OFF)
+if(UNIX AND NOT APPLE AND REXGLUE_HOST_HEADLESS)
+    set(SDL_X11               OFF CACHE BOOL "" FORCE)
+    set(SDL_WAYLAND           OFF CACHE BOOL "" FORCE)
+    set(SDL_ALSA              OFF CACHE BOOL "" FORCE)
+    set(SDL_PULSEAUDIO        OFF CACHE BOOL "" FORCE)
+    set(SDL_PIPEWIRE          OFF CACHE BOOL "" FORCE)
+elseif(UNIX AND NOT APPLE)
     set(SDL_X11               ON  CACHE BOOL "" FORCE)
     set(SDL_WAYLAND           ON  CACHE BOOL "" FORCE)
     set(SDL_ALSA              ON  CACHE BOOL "" FORCE)
