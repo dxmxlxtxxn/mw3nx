@@ -52,7 +52,8 @@ la canalización de shaders y el empaquetado; lo que cambia son las direcciones 
 | Biblioteca de shaders desde los fastfiles de MW3 | ⏳ Pendiente |
 | Menú principal en una Switch real | ⏳ Pendiente |
 | Partida jugable, rendimiento, instalador | ⏳ Pendiente |
-| Campaña y Operaciones Especiales | 🔜 Después del multijugador |
+| Campaña y Operaciones Especiales (`mw3sp`) | 🔜 Después del multijugador |
+| NSP único con campaña + multijugador | 🔜 Al final |
 
 El registro técnico detallado, con cada dirección y su prueba, está en [docs/MW3.md](docs/MW3.md).
 
@@ -73,9 +74,10 @@ archivo para instalar en la Switch**.
 
 | Archivo | Para qué |
 |---|---|
-| `mw3nx-x.y.z.nsp` | El juego para instalar en la Switch (recomendado: usa los cuatro núcleos y toda la memoria). |
-| `mw3nx-x.y.z.nro` | Alternativa para lanzar desde el Homebrew Menu, sin instalar. |
+| `mw3nx-x.y.z.nsp` | **El juego completo para instalar en la Switch**: campaña, Operaciones Especiales y multijugador en una sola aplicación, con un solo icono. Cambias de modo desde los menús del juego, como en la Xbox 360, y todo comparte la misma partida guardada. |
 | `mw3nx-setup-x.y.z.zip` | El instalador para el PC: lee tu ISO y tu actualización y prepara la tarjeta SD. |
+
+Los `.nro` sueltos (`mw3mp.nro`, `mw3sp.nro`) solo se usan durante el desarrollo para probar cada parte.
 
 ### Pasos
 
@@ -94,10 +96,7 @@ archivo para instalar en la Switch**.
 4. **Juega.** Abre *MW3NX* desde el menú HOME. Si falta algún archivo, el juego te dice cuál y dónde copiarlo, y arranca
    solo en cuanto está todo.
 
-**Con el `.nro`:** copia `mw3nx-x.y.z.nro` a `sdmc:/switch/mw3nx/` junto con la carpeta del juego que genera el
-instalador, y ábrelo desde el Homebrew Menu **abriendo un juego mientras mantienes pulsado R** (no desde el álbum), para
-que tenga toda la memoria disponible. Es la vía pensada para pruebas: como NRO usa tres núcleos en lugar de cuatro y
-rinde algo menos que el NSP.
+
 
 ### Recomendaciones
 
