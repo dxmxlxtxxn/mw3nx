@@ -15,7 +15,7 @@ to **TU24 = 0.0.24.2**) by static recompilation, on top of mw2nx (MW2's port, sa
 |---|---|---|
 | 1 | Host tools (rexglue, xexdump) | done (`REXGLUE_HOST_HEADLESS=ON`, LLVM 21) |
 | 2 | Codegen of `default_mp.xex` | done: 26,373 functions, 2 hand-declared, 0 analysis errors |
-| 3 | MW2 hooks mapped to MW3 addresses | in progress (table below) |
+| 3 | MW2 hooks mapped to MW3 addresses | essentials done (table below); optional ones left |
 | 4 | Switch build (devkitA64 + libnx) | blocked: pkg.devkitpro.org answers 403 to this environment |
 | 5 | Shader library from MW3 fastfiles | to do (zone reader for IW5) |
 | 6 | Main menu on hardware | — |
@@ -43,15 +43,18 @@ Found by preprocessing `mw2mp/src` with the campaign and reference branches off 
 | `821B0B10` | crt | DB_ReadXFileData: r3 dst, r4 bytes, inflates into dst | `821AD1E8` | stw r3/r4 to g_load (0x8288F780)+0x3C/+0x40, then inflate(stream+0x30, 2) at 821AD21C |
 | `820EBBA0` | native_hooks | D3D GPU hang handler | `820B7A48` | called by the D3D wait sub_820A0110 after `cmplwi r11,0x1388` (5000 ms); sets device+11069 \|= 3 (MW2 +10941); "GPU is hung" strings |
 | `825A590C` (data) | native_stubs | cl_ingame dvar_t* | `82713608` | Dvar_RegisterBool(`cl_ingame` 0x82015748) = sub_8232F4B8 at 821743AC; **value byte at +8** (MW2 +12); connection state active = **10** (MW2 9) at 0x82172924 |
-| `82292558` | crt | Sleep wrapper | — | |
-| `821E3FFC` | crt | streaming retry sleep call site | — | |
-| `823D17F0` | crt | FX code mesh reserve | — | |
-| `823F1FD0` + `83D7D600` | crt | frame mesh begin + state | — | |
-| `82413980` `82413B20` `82413D38` `82413F78` | crt | CPU skinning, 1-4 bones | — | |
-| `824141F8` `824142F8` | crt | CPU skinning, rigid | — | |
-| `823F2810` `823F7DB8` | volume_writes | lighting volume writer | — | |
-| `8232E1C0` `823C3DD0` `823ED01C` `823ED3E8` `823ED660` `823ED9C8` + `837A0868` `837A5890` | graphics_preset | draw distance / LOD / prop cull | — | optional for first light |
-| `820015A4` `82055190` `820551A0` `820551B0` `8240DDA0` + `8379B610` `8379B860` `83B3CBE4` | native_cull | native culling | — | optional (optimization) |
+| `82292558` | crt | Sleep wrapper (Sys_Sleep) | `822AE590` | `b 0x824ED030` (Sleep); 87 call sites |
+| `821E3FFC` | crt | streaming retry `li r3,50; bl Sleep` return address | `821F5B30` (likely), `821F5F7C` | both `bl 8240A430; li r3,50; bl 822AE590; bl 822AF0A8`; 821F5B30 is in the loader loop sub_821F5858 (MW2: loader loop). Hook both: only a shorter retry |
+| `823D17F0` | crt | FX code mesh reserve | `823F43A0` | r3 buffer: +4 verts, +8 indices, **+12 a third count (new)**, index base +20 (slwi 1), caps +40/+44 (**+48 new**); same as MW2 plus the third stream. 5 callers |
+| `823F1FD0` | crt | frame mesh begin | `824081C0` | stores +4 = bytes>>5 (32-byte vertices), +8, +12 vertex base, +16 index base into the state, from the frame context (0x83D11380 -> +0x1420..). Called from 82214678 |
+| `83D7D600` (data) | crt | frame mesh state | `83CB2F20` | the address 824081C0 writes; index reserve `82408260` caps at 18432 (0x4800), vertex reserve `824082F8` at 8448 (0x2100) — MW2's numbers |
+| `82413980` `82413B20` `82413D38` `82413F78` | crt | CPU skinning, 1-4 bones (r7 out, r5 count, 32-byte vertices) | `82418578` `82418720` `82418940` `82418B90` | each starts `slwi r11,r5,5`; called in order by the dispatcher sub_8241A4B0 with r7 = output |
+| `824141F8` | crt | CPU skinning, rigid one matrix (r7 out, r4 count) | (`82418E18`, never called) | `mr r11,r7; cmplwi r4,0; beqlr`, 0x100 bytes as MW2's — no bl/b reaches it in MW3 MP |
+| `824142F8` | crt | CPU skinning, rigid groups (r6 out, r4 count) | **changed**: `82418F20`, `824191F8` | MW3's second dispatcher sub_8241A5C0 calls these with r5 = u16 index list, r6 = count, r9 = output; outputs advance by count x 24 (slwi/add at 8241A638). Stamp (r9, r6 x 24): to verify on hardware |
+| `823F2810` `823F7DB8` | volume_writes | lighting volume writer | not found yet | optional: `mw2mp_native_volume_by_writes = false` falls back to hashing (2-4 % of the ring thread) |
+| `8232E1C0` `823C3DD0` `823ED01C` `823ED3E8` `823ED660` `823ED9C8` + `837A0868` `837A5890` | graphics_preset | draw distance / LOD / prop cull | not mapped | optional for first light: presets off |
+| `820015A4` `82055190` `820551A0` `820551B0` `8240DDA0` + `8379B610` `8379B860` `83B3CBE4` | native_cull | native culling | not mapped | optional (optimization) |
+| `mw2mp_gsc.cpp` (11) | gsc | script mods (CoD Xe's MW2 TU6 addresses) | not mapped | optional; CoD Xe may carry IW5 TU24 addresses |
 
 Tools: `tools/mw3/xref.py` (strings, lis+lo16 references, bl callers, owning function from .pdata),
 `tools/inspect/ppc_dis.py`.
