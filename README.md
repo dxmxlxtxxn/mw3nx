@@ -1,172 +1,170 @@
 <p align="center">
-  <img src="docs/logoo.jpg" alt="Call of Duty: Modern Warfare 2 NX" width="100%">
+  <img src="docs/banner.jpg" alt="MW3NX — Modern Warfare 3 para Nintendo Switch" width="100%">
 </p>
 
 <p align="center">
-  <b>Call of Duty: Modern Warfare 2 for the Nintendo Switch, recompiled from the Xbox 360.</b><br>
-  The full game on Switch: Campaign, Special Ops and Multiplayer, compiled to run natively.
+  <b>Call of Duty: Modern Warfare 3 (Xbox 360) en Nintendo Switch, recompilado de forma nativa.</b><br>
+  Sin emulador: el código del juego se traduce a C++ y se compila para los núcleos ARM de la Switch.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
-  <img src="https://img.shields.io/badge/release-1.0.3-brightgreen?style=for-the-badge" alt="Release: 1.0.3">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge" alt="License: GPL-3.0"></a>
-</p>
-
-<p align="center">
-  <a href="https://ko-fi.com/S2G42AM6S8"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+  <img src="https://img.shields.io/badge/estado-en%20desarrollo-orange?style=for-the-badge" alt="Estado: en desarrollo">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licencia-GPL--3.0-blue?style=for-the-badge" alt="Licencia: GPL-3.0"></a>
 </p>
 
 ---
 
-mw2nx is a static recompilation of Modern Warfare 2 (Xbox 360, version 1.0.557 with Title Update 6). The game's
-PowerPC code is translated ahead of time into C++ and compiled for the Switch's ARM cores, so nothing is emulated while
-you play, and a Vulkan renderer of its own draws the game through Mesa's NVK driver.
+> [!WARNING]
+> **Todavía no es jugable.** El proyecto está en desarrollo: no hay ninguna versión publicada que instalar. La guía de
+> instalación de abajo describe cómo será cuando salga la primera versión.
 
 > [!IMPORTANT]
-> **No game data is included, and none ever will be.** You need your own Xbox 360 disc of Modern Warfare 2 as an ISO.
-> Every step that reads your files writes into folders the repository ignores; what it produces is yours alone and must
-> not be shared.
+> **Este repositorio no incluye ni incluirá nunca datos del juego.** Necesitas tu propia copia original de Modern
+> Warfare 3 para Xbox 360 y su actualización. Todo lo que se genera a partir de tus archivos es solo para ti y no se
+> puede compartir.
 
-## Contents
+## Contenido
 
-[Features](#features) · [Installing](#installing) · [Playing](#playing) · [Script mods](#script-mods) ·
-[How it works](#how-it-works) · [Warnings](#warnings) · [Credits](#credits) · [License](#license) ·
-[Technical documentation](#technical-documentation)
+[Qué es](#qué-es) · [Estado](#estado) · [Instalación](#instalación-cuando-esté-lista) · [Cómo funciona](#cómo-funciona) ·
+[Compilar desde el código](#compilar-desde-el-código) · [Créditos](#créditos) · [Licencia](#licencia)
 
-## Features
+## Qué es
 
-### Game modes
+MW3NX es una **recompilación estática** del multijugador de Modern Warfare 3 para Xbox 360 (`default_mp.xex`, versión
+del disco 0.0.0.2 con el **Title Update 24**). El código PowerPC del juego se traduce a C++ antes de jugar y se compila
+para la Switch, de modo que no se emula nada mientras juegas. Un renderizador propio en Vulkan, sobre el driver NVK de
+Mesa, dibuja los gráficos.
 
-| Mode | What you get |
+Está construido sobre **[mw2nx](https://github.com/kyokoxdev/mw2nx)**, el port de Modern Warfare 2 que hace lo mismo con
+el motor anterior de la saga (IW4). MW3 usa IW5, su evolución directa, así que se reutiliza el runtime, el renderizador,
+la canalización de shaders y el empaquetado; lo que cambia son las direcciones y los detalles propios de MW3.
+
+## Estado
+
+| Fase | Estado |
 |---|---|
-| **Campaign** | The whole single-player game, played through on hardware |
-| **Multiplayer** | Private matches and System Link, with bots from the bundled Bot Warfare mod |
-| **Special Ops** | The co-op and solo missions from the game's own menu |
+| Herramientas de compilación (ReXGlue, xexdump) | ✅ Hecho |
+| Traducción del multijugador a C++ (26.373 funciones) | ✅ Hecho, sin errores de análisis |
+| Adaptación de los parches de mw2nx a las direcciones de MW3 | 🟡 Lo esencial hecho ([docs/MW3.md](docs/MW3.md)) |
+| Código específico de MW3 (`mw3mp/src`) | ⏳ Pendiente |
+| Compilación para Switch (devkitA64 + libnx) | ⏳ Pendiente |
+| Biblioteca de shaders desde los fastfiles de MW3 | ⏳ Pendiente |
+| Menú principal en una Switch real | ⏳ Pendiente |
+| Partida jugable, rendimiento, instalador | ⏳ Pendiente |
+| Campaña y Operaciones Especiales | 🔜 Después del multijugador |
 
-All modes live in one application. The Campaign menu's Multiplayer entry (and Multiplayer's way back) starts the other
-program, as the Xbox 360's executables did.
+El registro técnico detallado, con cada dirección y su prueba, está en [docs/MW3.md](docs/MW3.md).
 
-### Graphics and performance
+## Instalación (cuando esté lista)
 
-- **Presets** `high`, `medium`, `low` and `very_low` (the default), which set the game's own quality settings, a draw
-  distance, the detail of distant models and, on `very_low`, the hiding of small far-away props. Each can be overridden
-  in the settings file.
-- **Native code**: about 19,800 game functions compiled to ARM64 with LTO and PGO, direct calls between them, and hot
-  game code (memory copies, culling, the Campaign's job-queue scan) replaced by hand-written native code.
-- **Pipeline cache**: each level compiles its Vulkan pipelines the first time it is played and starts warm after that;
-  lists for the Campaign's levels ship with the port.
-- **Scene resolution** 75 % in the Campaign and 70 % in Multiplayer by default, scaled to 1280x720; `mw2mp_scene_scale`
-  changes it. FXAA is on by default in the Campaign.
-- **All four CPU cores**, because the installed game is an application with the console's full memory.
+La instalación será igual de sencilla que la de mw2nx: **un instalador para el PC que lee tu copia original** y **un
+archivo para instalar en la Switch**.
 
-### Mods
+### Lo que necesitas
 
-- **Script mods**: plain `.gsc` mods made for CoD Xe load in Multiplayer; IW4 Bot Warfare ships with the port and is on by
-  default. See [docs/script-mods.md](docs/script-mods.md).
+- Una **Nintendo Switch con Atmosphère** (firmware personalizado).
+- Tu **disco de Modern Warfare 3 para Xbox 360** convertido a ISO (versión USA o Europa).
+- El **Title Update 24** de tu consola (el archivo `tu00000002_00000000`, que tu Xbox 360 descargó al actualizar el juego).
+- Un PC con **Windows o Linux** y **Python 3.11 o superior**.
+- Unos **15 GB libres** en el PC y espacio similar en la tarjeta SD.
 
-Settings and their file: [docs/features.md](docs/features.md).
+### Archivos de cada versión
 
-## Installing
+| Archivo | Para qué |
+|---|---|
+| `mw3nx-x.y.z.nsp` | El juego para instalar en la Switch (recomendado: usa los cuatro núcleos y toda la memoria). |
+| `mw3nx-x.y.z.nro` | Alternativa para lanzar desde el Homebrew Menu, sin instalar. |
+| `mw3nx-setup-x.y.z.zip` | El instalador para el PC: lee tu ISO y tu actualización y prepara la tarjeta SD. |
 
-**You need:**
+### Pasos
 
-- Your Xbox 360 disc of Modern Warfare 2, version 1.0.557 (USA/Europe), as an ISO.
-- **Title Update 6.** The setup tool downloads it after it has checked your ISO.
-- A Switch that runs homebrew (custom firmware such as Atmosphère) and a way to install an NSP.
-- A PC with Windows or Linux and [Python](https://www.python.org/downloads/) 3.11 or later. The NSP holds no game
-  data: the setup script makes the game files and the shader libraries from your own disc on this PC.
+1. **Prepara los archivos del juego en el PC.** Descomprime `mw3nx-setup-x.y.z.zip`, pon tu ISO y el archivo
+   `tu00000002_00000000` en esa carpeta y ejecuta:
+   ```
+   python mw3nx_setup.py
+   ```
+   En Windows también puedes hacer doble clic. El instalador comprueba que el disco y la actualización son los correctos,
+   extrae los archivos, descarga el compilador de shaders de Microsoft y genera la biblioteca de shaders **a partir de
+   tu propia copia**. Tarda entre 10 y 40 minutos según el PC. El resultado queda en la carpeta `sd/`.
+2. **Copia a la tarjeta SD.** Copia la carpeta `atmosphere` que hay dentro de `sd/` a la raíz de la tarjeta SD
+   (combínala con la que ya existe).
+3. **Instala el juego en la Switch.** Instala `mw3nx-x.y.z.nsp` con tu instalador de NSP habitual (por ejemplo,
+   DBI o Tinfoil).
+4. **Juega.** Abre *MW3NX* desde el menú HOME. Si falta algún archivo, el juego te dice cuál y dónde copiarlo, y arranca
+   solo en cuanto está todo.
 
-Steps:
+**Con el `.nro`:** copia `mw3nx-x.y.z.nro` a `sdmc:/switch/mw3nx/` junto con la carpeta del juego que genera el
+instalador, y ábrelo desde el Homebrew Menu **abriendo un juego mientras mantienes pulsado R** (no desde el álbum), para
+que tenga toda la memoria disponible. Es la vía pensada para pruebas: como NRO usa tres núcleos en lugar de cuatro y
+rinde algo menos que el NSP.
 
-1. **Install the NSP** (`mw2nx-1.0.3-01F2D6C0A9E40000.nsp` from the release) on the console.
-2. **Run the setup script.** Unpack `mw2nx-setup-1.0.3.zip` from the release, put your ISO in its folder and run
-   `python mw2nx_setup.py` (on Windows, double-clicking it works too). It checks the disc, downloads Title Update 6 and
-   Microsoft's shader compiler, extracts your files and builds both shader libraries into `sd/atmosphere/`. It needs
-   about 10 GB of free space and 10-40 minutes, depending on the PC; the shader libraries are derived from your disc and never shared.
-3. **Copy to the console.** Copy the `atmosphere` folder from `sd/` to the root of the SD card (merge it with the one
-   already there).
-4. Start **Call of Duty: Modern Warfare 2** from the HOME menu. While files are missing, the game lists what to copy
-   where; it checks again every few seconds and starts once everything is there.
+### Recomendaciones
 
-The game's folder on the SD card:
+- Usa **sys-clk** con un perfil para el ID del juego (se indicará al publicar la primera versión). mw2nx recomienda
+  CPU 1785 MHz, GPU 614 MHz y memoria 2133 MHz; sin perfil, el multijugador pierde cerca de la mitad de los FPS.
+- La primera vez que cargues cada mapa, los shaders se compilan y puede haber tirones; a partir de ahí, el mapa carga
+  con la caché preparada.
 
-```text
-sdmc:/atmosphere/contents/01F2D6C0A9E40000/
-├── game/                      your disc files and Title Update 6's .xexp files
-├── update/                    the rest of Title Update 6
-├── mw2mp_shaders.spvpack      Multiplayer shaders, and its index (.spvidx)
-├── mw2sp_shaders.spvpack      Campaign shaders, and its index (.spvidx)
-├── pipelines/                 per-level pipeline lists
-├── mods/bot_warfare/          the bundled script mod
-├── mw2mp.toml, mw2sp.toml     settings (optional, you write them)
-├── cache/                     pipeline caches, made by the game
-└── logs/                      one numbered log per run
+## Cómo funciona
+
+```
+ tu disco + TU24          en el PC (al compilar)                       en la Switch
+ default_mp.xex  ──▶  cargador: descifra, descomprime y parchea      mw3nx (.nsp / .nro)
+ default_mp.xexp      generador ReXGlue: 26.373 funciones  ──▶       ├ código del juego recompilado
+                      correcciones → C++ → GCC (LTO, PGO)            ├ runtime: kernel, memoria, hilos, archivos, audio
+ fastfiles (.ff) ──▶  shaders → XenosRecomp → dxc          ──▶       ├ renderizador nativo → Vulkan (NVK)
+                      → biblioteca de shaders                        └ capa Switch: hilos, núcleos, pantalla
 ```
 
-Profile, settings and saves are the console's own save data for the game, so they follow the Switch user and show up in
-the save manager. The installed game never reads `sdmc:/switch/`.
+- **Recompilación:** ReXGlue analiza el ejecutable de la Xbox 360 y genera una función C++ por cada función PowerPC.
+- **Runtime:** la implementación del kernel y las bibliotecas de la Xbox 360 (derivada de Xenia) sustituye al sistema
+  de la consola: memoria, hilos, archivos, sonido, mandos y red.
+- **Gráficos:** la GPU no se emula. El renderizador lee los comandos que el juego envía a la GPU de la 360 y los dibuja
+  con Vulkan. Los shaders del juego se traducen a SPIR-V al instalar, desde tu propio disco.
 
-**Building the NSP yourself** (and running the programs as plain NROs from the Homebrew Menu for development) is in
-[docs/building.md](docs/building.md).
+Los detalles técnicos están en [docs/technical.md](docs/technical.md) (heredado de mw2nx) y en [docs/MW3.md](docs/MW3.md).
 
-## Playing
+## Compilar desde el código
 
-- **Clocks.** The game runs best at CPU 1785 / GPU 614 / memory 2133 MHz. That is fast without running the console hot.
-  If you use sys-clk, add a profile for **both** program IDs, `01F2D6C0A9E40000` (Campaign) and `01F2D6C0A9E40001`
-  (Multiplayer); without one Multiplayer runs at the stock docked clocks and loses about half its frame rate.
-- **Switching modes** takes the same time as starting a game: the other program loads when you choose it.
-- **First map load.** A level compiles its pipelines the first time you visit it; expect a longer load and some hitches
-  then. The pipeline cache makes every later visit faster.
-- **Multiplayer.** Start a private match and press D-pad Down for Bot Warfare's menu. The Switch user's nickname is the
-  player's name (`mw2mp_user_name` overrides it).
+Para desarrolladores. Necesitas Linux o WSL2, tu ISO y el TU24. Resumen:
 
-## Script mods
+```bash
+# 1. Archivos del juego (nunca entran en el repositorio)
+mkdir -p work/load_tu24
+#    copia default_mp.xex (del disco) y default_mp.xexp (del TU24) en work/load_tu24/
 
-Multiplayer loads GSC mods made for CoD Xe. Put a mod's folder in the game's `mods/` folder, name it in `mw2mp.toml`
-with `mw2mp_mod = "<name>"`, and start Multiplayer. `mw2mp_mod = ""` plays without mods. Folder layouts, the functions
-added for mods and Bot Warfare's menu: [docs/script-mods.md](docs/script-mods.md).
+# 2. Herramientas del host (LLVM/clang 21, CMake, Ninja)
+python3 tools/fetch_thirdparty.py
+cmake -S sdk -B out/host-linux -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_PROJECT_ReXGlue_INCLUDE=$PWD/cmake/host_tools_inject.cmake -DREXGLUE_HOST_HEADLESS=ON
+cmake --build out/host-linux --target rexglue xexdump
 
-## How it works
+# 3. Generar el C++ del multijugador y aplicar las correcciones
+tools/codegen_mw3mp.sh
+```
 
-The Xbox 360's executable is decrypted and patched to Title Update 6, then ReXGlue's code generator turns all of its
-PowerPC code into C++, which is compiled into a native Switch program. A runtime built on the ReXGlue SDK stands in
-for the 360's kernel and system libraries: threads, memory, files, audio, controllers and networking. The game's own
-Direct3D layer still writes its commands for the Xbox 360's GPU; a native Vulkan renderer reads them and draws each
-frame on the Switch's GPU. The game's shaders are translated to SPIR-V when you build, from your own disc. The details:
-[docs/technical.md](docs/technical.md).
+La compilación para Switch (devkitA64, libnx, Mesa NVK) sigue los pasos de [docs/building.md](docs/building.md) y se
+adaptará a MW3 en cuanto esté lista.
 
-## Warnings
+## Créditos
 
-- **Memory.** One heap backs the GPU's memory, the stacks and the caches, so running out of it can crash the game. The
-  installed game gets the console's full memory; do not run it with other homebrew resident in the background.
-- **Crashes.** Atmosphère writes a crash report to `sdmc:/atmosphere/crash_reports/`. Attach it and the newest file in
-  `logs/` to a bug report.
-- **Sleep.** Leaving the game in sleep mode for a long time might cause problems. Close it first if you will be away.
-- **Known issues.** Load and checkpoint hitches remain in the Campaign's heaviest levels, and black textures can show on
-  the first map load of a session. See [docs/MW2.md](docs/MW2.md#known-issues).
+- **[mw2nx](https://github.com/kyokoxdev/mw2nx)**, de kyokoxdev: la base de este proyecto (runtime para Switch,
+  renderizador nativo, herramientas y método).
+- **[ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)**: la recompilación estática de la Xbox 360.
+- **[Xenia](https://github.com/xenia-project/xenia)**: el kernel y las bibliotecas de la Xbox 360 en los que se basa el
+  runtime.
+- **XenonRecomp / XenosRecomp**: la traducción de shaders.
+- **mesa-switch**, **devkitPro** y **libnx**: el driver Vulkan y las herramientas para Switch.
 
-## Credits
+La lista completa de proyectos y licencias está en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). La documentación
+original de mw2nx se conserva en [docs/README-mw2nx.md](docs/README-mw2nx.md).
 
-- The Switch runtime, renderer and tooling are based on [bo2-360-nx](https://github.com/AlvaroEPena/bo2-360-nx) by
-  AlvaroEPena.
-- MW2 addresses, engine fixes and rendering notes come from
-  [mw2-recompiled](https://github.com/PaulCombal/mw2-recompiled) by PaulCombal.
-- Multiplayer bots are [IW4 Bot Warfare](https://github.com/ineedbots/iw4_bot_warfare) by INeedGames, in the
-  Xbox 360 port by [CoD Xenon](https://github.com/codxenon/iw4-bot-warfare-xenon), shipped unmodified.
-- Built on the [ReXGlue SDK](https://github.com/rexglue/rexglue-sdk), Xenia and mesa-switch. Every upstream project and
-  library with its license is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+## Licencia
 
-## License
+GPL-3.0, como mw2nx. Ver [LICENSE](LICENSE).
 
-GPL-3.0 ([LICENSE](LICENSE)); bundled upstream code keeps its own notices, listed in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-Call of Duty and Modern Warfare are trademarks of Activision Publishing, Inc. Nintendo Switch is a trademark of
-Nintendo. Xbox 360 is a trademark of Microsoft. This project is not affiliated with or endorsed by any of them, and it
-contains no game data.
-
-## Technical documentation
-
-How the port works, what was optimized and what it gained, and building from source:
-**[docs/technical.md](docs/technical.md)** and **[docs/building.md](docs/building.md)**.
+Proyecto de aficionados, sin relación con Activision, Infinity Ward, Sledgehammer Games, Microsoft ni Nintendo. *Call of
+Duty* y *Modern Warfare* son marcas de Activision. No se distribuye ningún archivo del juego: hace falta una copia
+original.
