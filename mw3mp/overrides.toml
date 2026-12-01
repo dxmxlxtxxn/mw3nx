@@ -10,6 +10,32 @@ ctr_as_local = true
 non_volatile_as_local = true
 vector_scratch_as_local = true
 
-# setjmp_address / longjmp_address and skip_msr: to be found in the TU24 image.
+# --- setjmp / longjmp (root keys: must stay ABOVE [functions]) ---------------
+# 0x8255A310: mfcr r4 then stfd f14..f31 / std r14..r31 / VMX saves into r3 (the jmp_buf) -- read_before_write flags it
+# reading every non-volatile register, as MW2's 0x8241C710. 0x8255B0B0: right after it, reloads f14.. from r7 = r3
+# (lfd f14,0(r7) at 0x8255B0EC), as MW2's 0x8241D470.
+setjmp_address = 0x8255A310
+longjmp_address = 0x8255B0B0
+
+# --- mfmsr / mtmsrd: no global lock (root key), as mw2mp/overrides.toml ------
+# 685 regions; tools/mw3/msr_regions_check.py: every one is a pure lwarx/stwcx. CAS loop (no calls, no other guest
+# stores), so mfmsr/mtmsrd become no-ops as on MW2.
+skip_msr = true
 
 [functions]
+
+# --- Standalone functions the analyzer never claimed -------------------------
+# MW2's 0x82368AE8 counterpart (same body): follows the thunk `addi r3,r3,0x6C; b 0x8238BB38`; reached only by the
+# tail branch in the bdz jump ladder at 0x823911D4.
+"0x8238CE98" = { }   # lis r8,0x8205; lwz r11,0x40(r3); lfs f13,0x44(r3) ...     <- 0x823911D4
+# Leaf getter after the thunk `addi r3,r3,-4; b 0x8250C718`; reached only by the tail-branch thunk
+# `addi r3,r3,-4; b 0x8250C478` at 0x8250CAB8 (vtable adjustor).
+"0x8250C478" = { size = 0x10 }   # lwz r11,0xC(r3); li r3,0; stw r11,0(r4); blr          <- 0x8250CABC
+
+# --- Native C library functions ([rexcrt]) -----------------------------------
+[rexcrt]
+#  0x82558550 memcpy, CRT (836 call sites). std r3,-8(r1); clrlwi r6,r3,29; dcbt r0,r4 -- same body as MW2's 0x8241A9F0.
+mw3mp_memcpy = 0x82558550
+#  0x82558350 memset, CRT (726 call sites). addi r0,r5,1; mtctr r0; ori r6,r3,0 (cursor r6, r3 never written);
+#    rlwimi r4,r4,8,16,23 at 0x82558374 replicates the byte -- same as MW2's 0x8241A890.
+mw3mp_memset = 0x82558350

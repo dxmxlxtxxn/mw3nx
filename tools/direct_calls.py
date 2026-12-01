@@ -32,6 +32,9 @@ GEN = os.path.join(ROOT, "mw2mp", "generated", "default_mp")
 # generated code counts mw2mp/src's addresses and mw2sp/src's.
 MW2MP_SOURCES = [os.path.join(ROOT, "mw2mp", "src"), os.path.join(ROOT, "mw2mp", "CMakeLists.txt"),
                  os.path.join(ROOT, "sdk", "src"), os.path.join(ROOT, "sdk", "include")]
+# MW3 multiplayer: its own hooks in mw3mp/src plus the SDK's.
+MW3MP_SOURCES = [os.path.join(ROOT, "mw3mp", "src"), os.path.join(ROOT, "mw3mp", "CMakeLists.txt"),
+                 os.path.join(ROOT, "sdk", "src"), os.path.join(ROOT, "sdk", "include")]
 MW2SP_SOURCES = MW2MP_SOURCES + [os.path.join(ROOT, "mw2sp", "src"), os.path.join(ROOT, "mw2sp", "CMakeLists.txt")]
 SKIP_EXT = (".a", ".o", ".obj", ".png", ".jpg", ".bin", ".lib", ".dll", ".exe", ".pdb", ".spv")
 CALL_ONLY = "call only"  # a line the port marks: a function it calls through the dispatch table, not a hook
@@ -42,7 +45,7 @@ CALL = re.compile(r"(?<![\w])(__imp__)?sub_([0-9A-F]{8})\(ctx, base\);")
 def hooked(gen=GEN):
     names = set()
     parts = os.path.normpath(os.path.abspath(gen)).split(os.sep)
-    sources = MW2SP_SOURCES if "mw2sp" in parts else MW2MP_SOURCES
+    sources = MW3MP_SOURCES if "mw3mp" in parts else MW2SP_SOURCES if "mw2sp" in parts else MW2MP_SOURCES
     for root in sources:
         if os.path.isfile(root):
             paths = [root]
