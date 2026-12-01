@@ -5,7 +5,8 @@
  * stream: an 8 KB header, then 8 KB of hashes before every 2 MB of data. The data is a sequence of LZX frames, each a
  * big-endian u16 compressed size (or 0xFF, u16 uncompressed size, u16 compressed size for a short frame), 32 KB each.
  *
- * usage: ff_unlzx <in.ff> <out.zone>     Build: tools/mw3/ff/build.sh (libmspack's lzxd from the SDK's thirdparty).
+ * usage: ff_unlzx <in.ff> <out.zone>     Build: tools/mw3/ff/build.sh (lzxd_xbox.c: libmspack's lzxd without the CAB
+ * pad byte after odd-sized uncompressed blocks, which the Xbox 360 variant does not write).
  */
 #include <stdint.h>
 #include <stdio.h>
