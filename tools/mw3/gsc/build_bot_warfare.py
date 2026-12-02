@@ -53,6 +53,20 @@ def main():
     # Not the bot chat (left out to save script memory) nor the waypoint editor (PC only).
     shutil.copytree(os.path.join(bw, "maps", "mp", "bots"), os.path.join(tree, "maps", "mp", "bots"),
                     ignore=shutil.ignore_patterns("_bot_chat.gsc", "_wp_editor.gsc"))
+    # The menu on a controller: Bot Warfare moves its cursor with the movement keys (+moveleft/+moveright in the
+    # horizontal main menu, +forward/+back in the vertical submenus), which a stick never sends. The D-pad instead:
+    # left = previous and right = next in either (each handler only acts in its own kind of menu), up still opens,
+    # goes back and closes (+actionslot 1), A selects (+gostand).
+    menu = os.path.join(tree, "maps", "mp", "bots", "_menu.gsc")
+    text = open(menu, encoding="utf-8").read()
+    for old, new in (('"bots_left", "+moveleft"', '"bots_left", "+actionslot 3"'),
+                     ('"bots_right", "+moveright"', '"bots_right", "+actionslot 4"'),
+                     ('"bots_up", "+forward"', '"bots_up", "+actionslot 3"'),
+                     ('"bots_down", "+back"', '"bots_down", "+actionslot 4"')):
+        if old not in text:
+            raise SystemExit(f"_menu.gsc: {old} not found")
+        text = text.replace(old, new)
+    open(menu, "w", encoding="utf-8").write(text)
     for f in ("bots.gsc", "bots_menu.gsc"):
         shutil.copy(os.path.join(bw, "scripts", "mp", f), os.path.join(tree, "scripts", "mp", f)
                     if os.path.isdir(os.path.join(tree, "scripts", "mp")) else _mk(tree, "scripts/mp", f))
