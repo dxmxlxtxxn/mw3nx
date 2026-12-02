@@ -475,7 +475,7 @@ class WaitProbe {
   bool active_ = false;
 };
 // The [waits] line: what each guest thread waited on during the last window_ms (the renderer's [hitch] frame).
-void LogGuestWaits(double window_ms);
+void LogGuestWaits(double window_ms, bool warn = false);  // warn: at warning level (a stall)
 
 // Switch, guest_thread_stack_watermark: once a minute (called more often, it returns at once) the log's [stack] line,
 // how deep each guest thread's host stack has gone. Called by the kernel's periodic [io] report.

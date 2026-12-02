@@ -259,7 +259,7 @@ WaitProbe::~WaitProbe() {
   slot->waits_head.store(head + 1, std::memory_order_release);
 }
 
-void LogGuestWaits(double window_ms) {
+void LogGuestWaits(double window_ms, bool warn) {
   if (!REXCVAR_GET(guest_wait_probe) || window_ms <= 0) {
     return;
   }
@@ -339,7 +339,11 @@ void LogGuestWaits(double window_ms) {
       }
     }
   }
-  REXSYS_INFO("[waits] last {:.1f} ms, guest threads: {}", window_ms, text);
+  if (warn) {
+    REXSYS_WARN("[waits] last {:.1f} ms, guest threads: {}", window_ms, text);
+  } else {
+    REXSYS_INFO("[waits] last {:.1f} ms, guest threads: {}", window_ms, text);
+  }
 }
 
 void LogHostStacks() {

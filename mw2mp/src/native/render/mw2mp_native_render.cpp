@@ -5403,10 +5403,26 @@ class NativeRenderSystem final : public rex::system::IGraphicsSystem {
     // each one is doing; a thread polling with short sleeps never reaches the 10 s long-wait line (run mw2sp_011: the
     // campaign started from MP stopped drawing 6 s into invasion, its main thread only in short sleeps).
     if (const uint64_t swaps = swaps_.load(); !force && swaps && swaps == swaps_last_report_) {
-      REXLOG_WARN("[native] stall: no Swap in the last {} s (swaps={})", REXCVAR_GET(mw2mp_native_diag_report_s), swaps);
-      rex::system::LogGuestWaits(1000.0);
+      // At warning level, which players' logs keep: whether the game still sends commands (packets, draws,
+      // interrupts, timed-out WAIT_REG_MEMs since the previous report) and what each guest thread waits on. The ring
+      // runs this report, so a line here means the ring itself is free (mw3mp_014: 9 min frozen, ring idle).
+      const uint64_t stall_now[5] = {packets_.load(), draws_.load(), interrupts_.load(), vblanks_.load(),
+                                     waits_exhausted_.load()};
+      REXLOG_WARN("[native] stall: no Swap in the last {} s (swaps={}); since the previous report: packets +{}, "
+                  "draws +{}, interrupts +{}, vblanks +{}, cut WAIT_REG_MEM +{}",
+                  REXCVAR_GET(mw2mp_native_diag_report_s), swaps, stall_now[0] - stall_prev_[0],
+                  stall_now[1] - stall_prev_[1], stall_now[2] - stall_prev_[2], stall_now[3] - stall_prev_[3],
+                  stall_now[4] - stall_prev_[4]);
+      rex::system::LogGuestWaits(5000.0, true);
     } else {
       swaps_last_report_ = swaps;
+    }
+    if (!force) {
+      stall_prev_[0] = packets_.load();
+      stall_prev_[1] = draws_.load();
+      stall_prev_[2] = interrupts_.load();
+      stall_prev_[3] = vblanks_.load();
+      stall_prev_[4] = waits_exhausted_.load();
     }
     // Ring thread cost since the previous report. "ring" includes the
     // WAIT_REG_MEM waits and the wait for the GPU when presenting.
@@ -6589,6 +6605,7 @@ class NativeRenderSystem final : public rex::system::IGraphicsSystem {
   Clock::time_point last_time_report_{};
   Clock::time_point last_report_{};
   uint64_t swaps_last_report_ = 0;  // Report: Swaps at the previous report (stall detection)
+  uint64_t stall_prev_[5] = {};  // Report: packets, draws, interrupts, vblanks, cut waits at the previous report
   // Trace of one frame (mw2mp_native_diag_frame_s).
   Clock::time_point start_system_{};
   bool tracing_ = false;
