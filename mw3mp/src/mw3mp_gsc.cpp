@@ -172,11 +172,12 @@ const std::filesystem::path& ModDir() {
 // A ScriptFile for each override read since the scripts were last freed (by name); 0 = no override of that name.
 // The VM's own lookup (Scr_GetFunctionHandle, 0x822B1920) only takes code inside the game's script memory ("Could not
 // find label in script" otherwise: test 6, a ScriptFile in the system heap), so the data goes to PMem's script source
-// as CoD Xe does: one 256 KB arena (test 7: one PMem allocation per script ran out at the ninth, "Out of memory 7"),
-// which the game frees with its scripts (G_ShutdownGame(freeScripts) below). The loaded set is ~190 KB (the gametype,
-// Bot Warfare, the gametypes it reads and the current map's waypoints).
+// as CoD Xe does: one arena (test 7: one PMem allocation per script ran out at the ninth, "Out of memory 7"), which
+// the game frees with its scripts (G_ShutdownGame(freeScripts) below). Sized to the loaded set at its largest, 176.5 KB
+// (Bot Warfare without its chat and waypoint editor, the gametypes it reads, the largest gametype and the largest
+// map's waypoints, tools/mw3/gsc/build_bot_warfare.py), plus a margin.
 std::map<std::string, uint32_t> g_scripts;
-constexpr uint32_t kArenaSize = 256 * 1024;
+constexpr uint32_t kArenaSize = 184 * 1024;
 uint32_t g_arena = 0, g_arena_used = 0;
 constexpr uint32_t kPmemSourceScript = 3;
 // PMem's stack: CoD Xe passes 2 on the console and 0 under Xenia ("0 crashes on hardware, 2 crashes on Xenia"); this

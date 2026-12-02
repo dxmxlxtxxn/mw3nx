@@ -50,8 +50,10 @@ def main():
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "patch_gametype.py"), dst], check=True)
         sources.append(os.path.relpath(dst, tree))
     # 3. Bot Warfare and mw3nx's own scripts.
-    shutil.copytree(os.path.join(bw, "maps", "mp", "bots"), os.path.join(tree, "maps", "mp", "bots"))
-    for f in ("bots.gsc", "bots_chat.gsc", "bots_menu.gsc"):
+    # Not the bot chat (left out to save script memory) nor the waypoint editor (PC only).
+    shutil.copytree(os.path.join(bw, "maps", "mp", "bots"), os.path.join(tree, "maps", "mp", "bots"),
+                    ignore=shutil.ignore_patterns("_bot_chat.gsc", "_wp_editor.gsc"))
+    for f in ("bots.gsc", "bots_menu.gsc"):
         shutil.copy(os.path.join(bw, "scripts", "mp", f), os.path.join(tree, "scripts", "mp", f)
                     if os.path.isdir(os.path.join(tree, "scripts", "mp")) else _mk(tree, "scripts/mp", f))
     for m in MAPS:
