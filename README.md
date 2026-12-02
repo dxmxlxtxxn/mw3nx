@@ -9,16 +9,16 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
-  <img src="https://img.shields.io/badge/status-in%20development-orange?style=for-the-badge" alt="Status: in development">
+  <img src="https://img.shields.io/badge/status-v0.1.0-green?style=for-the-badge" alt="Status: v0.1.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge" alt="License: GPL-3.0"></a>
 </p>
 
 ---
 
-> [!WARNING]
-> **No release has been published yet.** The campaign, Special Ops and multiplayer run on real hardware from a single
-> installed NSP, but the project is still being tested. The installation guide below describes how the first release
-> will work.
+> [!NOTE]
+> **First release: [v0.1.0](https://github.com/dxmxlxtxxn/mw3nx/releases/latest).** The campaign, Special Ops and
+> multiplayer run on real hardware from a single installed NSP. It is an early release: expect bugs, and report them
+> with your logs (see [Reporting problems](#reporting-problems)).
 
 > [!IMPORTANT]
 > **This repository does not and never will contain game data.** You need your own original copy of Modern Warfare 3
@@ -26,7 +26,7 @@
 
 ## Contents
 
-[What it is](#what-it-is) · [Status](#status) · [Installing](#installing-once-released) · [How it works](#how-it-works) ·
+[What it is](#what-it-is) · [Status](#status) · [Installing](#installing) · [How it works](#how-it-works) ·
 [Building from source](#building-from-source) · [Credits](#credits) · [License](#license)
 
 ## What it is
@@ -53,15 +53,15 @@ packaging are reused; what changes are the addresses and the details specific to
 | Multiplayer bots (Bot Warfare, D-pad menu) | ✅ Working |
 | Campaign and Special Ops (`mw3sp`) | ✅ Playable: cutscenes at 60 fps, missions at 45-60 fps (PGO + LTO), saves and achievements |
 | Single NSP with campaign + multiplayer, 4 cores | ✅ Working: switching modes from the game's menus |
-| PC installer (multiplayer and campaign shaders, bots) | 🟡 Written, in testing |
+| PC installer (multiplayer and campaign shaders, bots) | ✅ Windows and Linux |
 | Campaign safe-area margin | ⏳ Pending |
 | Model detail, lighting volume | ⏳ Pending |
 
 The detailed technical log, with every address and how it was verified, is in [docs/MW3.md](docs/MW3.md).
 
-## Installing (once released)
+## Installing
 
-Installing will be as simple as mw2nx: **a PC installer that reads your original copy** and **one file to install on
+Installing is as simple as mw2nx: **a PC installer that reads your original copy** and **one file to install on
 the Switch**.
 
 ### What you need
@@ -105,6 +105,12 @@ The standalone `.nro` files (`mw3mp.nro`, `mw3sp.nro`) are only used during deve
   memory 2133 MHz; without a profile, multiplayer loses about half its frame rate.
 - The first time you load each map its shaders are compiled and there may be stutters; after that the map loads with
   its cache ready.
+
+### Reporting problems
+
+Open an [issue](https://github.com/dxmxlxtxxn/mw3nx/issues) saying what you did and what happened, and attach the
+`logs` folder from `atmosphere/contents/01F2D6C0A9E50000/`. If the game crashed, also attach the newest file in
+`atmosphere/crash_reports/`. Never attach game files.
 
 ## How it works
 
