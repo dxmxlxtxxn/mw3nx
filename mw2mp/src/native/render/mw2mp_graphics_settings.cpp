@@ -141,7 +141,7 @@ REXCVAR_DEFINE_DOUBLE(mw2mp_frame_pacing_60_ms, 20.0, "Graphics",
 // Optional antialiasing on the output, applied live. The Xbox 360 draws the scene with MSAA; here there is none (it
 // costs GPU time, and it has hung NVK before), and FXAA smooths the edges for little work. The campaign has it on by
 // default (edge shimmer in S.S.D.D., run mw2sp_004); multiplayer keeps it off.
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
 #define MW2MP_ANTIALIASING_DEFAULT "fxaa"
 #else
 #define MW2MP_ANTIALIASING_DEFAULT "off"

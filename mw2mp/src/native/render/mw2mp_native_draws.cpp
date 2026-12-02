@@ -689,7 +689,7 @@ REXCVAR_DEFINE_INT32(mw2mp_native_load_hold_s, 60, "MW2",
 // up to 14,749 draws skipped in 10 s). A frame with draws skipped is then submitted but not shown, so the screen
 // repeats the last complete frame (a short stall instead of holes), at most this many frames in a row so a long
 // burst of compiles never freezes the picture.
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
 #define MW2MP_HOLD_INCOMPLETE_DEFAULT 3  // 20 in run mw2sp_009: 3167 frames repeated, seen as stutter
 #else
 #define MW2MP_HOLD_INCOMPLETE_DEFAULT 0
@@ -705,7 +705,7 @@ REXCVAR_DEFINE_INT32(mw2mp_native_hold_incomplete_frames, MW2MP_HOLD_INCOMPLETE_
 // free, two threads do twice the work of one. One thread by default: the second one outside a match has not been
 // measured on its own. The campaign takes two: its held frames at a level's start (WaitCompilesHeld) stop the game, so
 // the cores are as free as in the menus.
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
 #define MW2MP_COMPILE_THREADS_DEFAULT 2
 #else
 #define MW2MP_COMPILE_THREADS_DEFAULT 1
@@ -719,7 +719,7 @@ REXCVAR_DEFINE_INT32(mw2mp_native_compile_threads, MW2MP_COMPILE_THREADS_DEFAULT
 // Run mw2sp_022 (oilrig, no map list yet): 1,149 pipelines compiled in play at 150-500 ms each, every one by the first
 // thread ("0 by the second thread"): bursts of 10-30 left the new area black for 3-9 s (8,683 draws skipped in one
 // 10 s window). In a level the second thread now helps too while two or more wait; with nothing queued it sleeps.
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
 #define MW2MP_COMPILE_HELP_IN_MATCH_DEFAULT true
 #else
 #define MW2MP_COMPILE_HELP_IN_MATCH_DEFAULT false
@@ -1379,7 +1379,7 @@ REXCVAR_DEFINE_BOOL(mw2mp_native_texture_by_writes_young_ab, false, "MW2",
  * live one (645 of 823 in one window with that one cold), the cache stuck at its 75 % mark releasing ~35,000 textures
  * in 16 minutes and uploading them again. On by default there.
  */
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
 #define MW2MP_TEXTURE_REUSE_DEFAULT true
 #else
 #define MW2MP_TEXTURE_REUSE_DEFAULT false
@@ -7675,7 +7675,7 @@ class VulkanDrawsImpl final : public VulkanDraws {
     const auto held_for = std::chrono::steady_clock::now() - in_match_since_;
     const auto limit = std::chrono::seconds(warming ? std::max(hold_s, kMapWarmHoldS) : hold_s);
     if (complete_frames_ < 30 && held_for < limit) {
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
       // A frame without a skipped draw is right as it is: shown, and the game goes on while the level's list
       // compiles behind it. Run mw2sp_068: cl_ingame comes on while the mission's briefing cinematic still plays, and
       // holding every frame froze it for 0.9-6.5 s. The game waits only for a frame that really lacks a pipeline.
@@ -7754,7 +7754,7 @@ class VulkanDrawsImpl final : public VulkanDraws {
     }
     in_match_previous_ = in_match;
     load_window_ = wait_s > 0 && (!in_match || now - in_match_since_ < std::chrono::seconds(wait_s));
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
     load_window_ = load_window_ || (wait_s > 0 && hold_open_);  // the game is held anyway (WaitCompilesHeld)
 #endif
   }
@@ -17924,7 +17924,7 @@ class VulkanDrawsImpl final : public VulkanDraws {
       RexSwitchSetCurrentThreadCore(int(index % 3));
       int32_t priority = 0;
       const auto keep_priority = [&] {
-#if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
+#if (defined(MW2_CAMPAIGN) && MW2_CAMPAIGN) || defined(MW3_CAMPAIGN)
         const int32_t want = map_warm_boost_.load(std::memory_order_relaxed) ? 0x2E : 0x3C;
 #else
         const int32_t want = 0x2E;  // multiplayer: the match cannot wait, nor go without its pipelines for long
