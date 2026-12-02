@@ -912,6 +912,18 @@ X_STATUS XThread::Create() {
       thread_ = rex::thread::Thread::Create(params, body);
     }
   }
+#if REX_PLATFORM_SWITCH
+  if (!thread_) {
+    // mw3mp_016: still failing with the range cache released. A heap block the kernel will not map as a stack
+    // (RexSwitchHoldUnmappable) is held aside so this try gets another one.
+    void* held[16];
+    char note[192];
+    const int count = RexSwitchHoldUnmappable(params.stack_size, held, 16, note, sizeof(note));
+    REXSYS_WARN("CreateThread: no host stack again; {}", note);
+    thread_ = rex::thread::Thread::Create(params, body);
+    RexSwitchReleaseHeld(held, count);
+  }
+#endif
 
   if (!thread_) {
     // TODO(benvanik): translate error?

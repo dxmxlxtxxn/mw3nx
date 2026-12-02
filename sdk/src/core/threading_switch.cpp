@@ -543,6 +543,49 @@ void RexSwitchFreePieced(void* handle) {
   }
 }
 
+int RexSwitchHoldUnmappable(size_t stack_bytes, void** held, int max, char* note, size_t note_size) {
+  // libnx's threadCreate allocates the stack with its TLS and reent in one page-aligned block.
+  const size_t bytes = ((stack_bytes + 0x4000) + 0xFFF) & ~size_t(0xFFF);
+  int count = 0;
+  Result first = 0;
+  const char* end = "the heap had no block of that size";
+  while (count < max) {
+    void* block = aligned_alloc(0x1000, bytes);
+    if (!block) {
+      break;
+    }
+    virtmemLock();
+    void* at = virtmemFindStack(bytes, 0x4000);
+    const Result rc = at ? svcMapMemory(at, block, bytes) : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    if (at && R_SUCCEEDED(rc)) {
+      svcUnmapMemory(at, block, bytes);
+    }
+    virtmemUnlock();
+    if (!at) {
+      free(block);
+      end = "no free range of that size in the stack region";
+      break;
+    }
+    if (R_SUCCEEDED(rc)) {
+      free(block);  // a block the kernel maps: the next creation's best fit
+      end = "then a block that maps";
+      break;
+    }
+    first = count ? first : rc;
+    held[count++] = block;
+    end = "and no block that maps within the limit";
+  }
+  snprintf(note, note_size, "%d heap block(s) of %zu KB refused by svcMapMemory (first 0x%X) held aside, %s", count,
+           bytes >> 10, first, end);
+  return count;
+}
+
+void RexSwitchReleaseHeld(void** held, int count) {
+  for (int i = 0; i < count; ++i) {
+    free(held[i]);
+  }
+}
+
 static constexpr uint64_t kStackPattern = 0xA5A5A5A5A5A5A5A5ull;
 
 bool RexSwitchStackPrepare(uintptr_t* base, size_t* size) {

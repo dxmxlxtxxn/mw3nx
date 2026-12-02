@@ -198,6 +198,19 @@ void RexSwitchFreePieced(void* handle);
 const char* RexSwitchPiecedNote(void);
 
 /*
+ * A thread creation that failed with memory left (mw3mp_016: CreateThread, then the pipeline cache writer's
+ * std::thread, at the end of a match, 319 MB of range cache released to no avail). libnx maps each new thread's stack,
+ * a heap block, into the stack region with svcMapMemory, and the kernel refuses some heap pages (the state a freed GPU
+ * buffer can leave behind, see RexSwitchAllocPieced). The heap's best fit hands the same refused block to every try.
+ * This takes blocks of the stack's size (plus libnx's TLS and reent) from the heap and test-maps each: the refused ones
+ * are kept aside in *held (up to max), and it stops at the first that maps, which is given back so the next creation
+ * gets it. Returns how many are held; RexSwitchReleaseHeld frees them once the thread is made. *note says what it
+ * found, for the caller's log.
+ */
+int RexSwitchHoldUnmappable(size_t stack_bytes, void** held, int max, char* note, size_t note_size);
+void RexSwitchReleaseHeld(void** held, int count);
+
+/*
  * Host stack high-water mark (guest_thread_stack_watermark). Prepare, on the thread itself at its start: finds its
  * stack mapping (svcQueryMemory on sp), fills what lies below the current frame with a pattern and returns the
  * mapping. Used, from any thread: the bytes from the top down to the lowest page whose first word lost the pattern

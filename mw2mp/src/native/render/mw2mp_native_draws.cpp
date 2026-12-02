@@ -10792,13 +10792,38 @@ class VulkanDrawsImpl final : public VulkanDraws {
   }
 
   // With writer_mutex_.
+  // The writer thread, started at the first save. mw3mp_016: at the end of a match the Switch could not make it, and
+  // the std::system_error ended the game. Now a failed start is retried with refused heap blocks held aside
+  // (RexSwitchHoldUnmappable); if it still fails the save waits for the next one (writer_pending_ stays set).
   void StartWriterCache() {
-    if (!writer_cache_.joinable()) {
+    if (writer_cache_.joinable()) {
+      return;
+    }
+    const auto start = [this] {
       writer_cache_ = std::thread([this] {
         rex::thread::set_current_thread_name("MW2 pipeline cache");
         WriterCacheMain();
       });
+    };
+    try {
+      start();
+      return;
+    } catch (const std::system_error& e) {
+      REXLOG_WARN("[native] pipeline cache writer: thread not started ({}); trying again", e.what());
     }
+#if REX_PLATFORM_SWITCH
+    void* held[16];
+    char note[192];
+    const int count = RexSwitchHoldUnmappable(1 << 20, held, 16, note, sizeof(note));
+    REXLOG_WARN("[native] pipeline cache writer: {}", note);
+    try {
+      start();
+    } catch (const std::system_error& e) {
+      REXLOG_ERROR("[native] pipeline cache writer: thread not started again ({}); this save waits for the next",
+                   e.what());
+    }
+    RexSwitchReleaseHeld(held, count);
+#endif
   }
 
   // Writer thread. The cache's data if it changed size since the last one written (without new entries
