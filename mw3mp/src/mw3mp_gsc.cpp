@@ -36,6 +36,7 @@
 #include <rex/system/kernel_state.h>
 #include <rex/system/xmemory.h>
 
+#include "mw2mp_graphics_preset.h"
 #include "mw2mp_launch.h"
 
 REXCVAR_DEFINE_STRING(mw2mp_mod, "bot_warfare", "MW3",
@@ -71,6 +72,7 @@ GAME_FN(SV_DirectConnect, 822C8AB0);            // (netadr_t by value: r3, r4)  
 GAME_FN(SV_SendClientGameState, 822C6DD0);      // (client_t*)  call only
 GAME_FN(SV_ClientEnterWorld, 822C6F50);         // (client_t*, usercmd_s*)  call only
 GAME_FN(Dvar_FindMalleableVar, 8232E100);       // (name) -> dvar_t*  call only
+GAME_FN(PMem_AllocFromSource_NoDebug, 823335F0);  // (size, alignment, type, source)  call only
 
 namespace {
 
@@ -118,17 +120,18 @@ struct Guest {
     uint64_t r3;
     double f1;
   };
-  Result Call(PPCFunc* fn, uint64_t r3 = 0, uint64_t r4 = 0, uint64_t r5 = 0) {
+  Result Call(PPCFunc* fn, uint64_t r3 = 0, uint64_t r4 = 0, uint64_t r5 = 0, uint64_t r6 = 0) {
     rex::CallFrame frame(parent);
     frame.ctx.r1.u32 = top - 0x80;
     frame.ctx.r3.u64 = r3;
     frame.ctx.r4.u64 = r4;
     frame.ctx.r5.u64 = r5;
+    frame.ctx.r6.u64 = r6;
     fn(frame.ctx, base);
     return {frame.ctx.r3.u64, frame.ctx.f1.f64};
   }
-  uint32_t Call32(PPCFunc* fn, uint64_t r3 = 0, uint64_t r4 = 0, uint64_t r5 = 0) {
-    return uint32_t(Call(fn, r3, r4, r5).r3);
+  uint32_t Call32(PPCFunc* fn, uint64_t r3 = 0, uint64_t r4 = 0, uint64_t r5 = 0, uint64_t r6 = 0) {
+    return uint32_t(Call(fn, r3, r4, r5, r6).r3);
   }
   // Scr_ErrorInternal longjmps out of the script call (setjmp_locals.py keeps the generated code's frames sound).
   [[noreturn]] void Error() {
@@ -165,16 +168,35 @@ const std::filesystem::path& ModDir() {
   return dir;
 }
 
-// A ScriptFile in guest memory for each override read so far (by name), kept for the session: a later map loads it
-// again from the same bytes. 0 = no override of that name.
+// A ScriptFile for each override read in this script VM (by name); 0 = no override of that name. The VM's own
+// lookup (Scr_GetFunctionHandle, 0x822B1920) only takes code inside the game's script memory ("Could not find label
+// in script" otherwise: test 6, a ScriptFile in the system heap), so the data goes to PMem's script source as CoD Xe
+// does, which the game frees with the VM: the table starts again at every VM start (Scr_GetFunction(null) below).
 std::map<std::string, uint32_t> g_scripts;
+constexpr uint32_t kPmemSourceScript = 3;
+// PMem's stack: CoD Xe passes 2 on the console and 0 under Xenia ("0 crashes on hardware, 2 crashes on Xenia"); this
+// runtime is Xenia's kernel.
+constexpr uint32_t kPmemType = 0;
 
-uint32_t LoadOverride(uint8_t* base, const char* name) {
+// Bot Warfare's waypoints: scripts/mp/bots_waypoints is the current map's file, mods/<mod>/waypoints/<map>.gscbin,
+// so only that map's waypoint script is loaded (the 16 together are about half the mod); without one, the mod's own
+// scripts/mp/bots_waypoints.gscbin (no waypoints).
+std::filesystem::path OverridePath(const std::filesystem::path& dir, const char* name) {
+  if (!std::strcmp(name, "scripts/mp/bots_waypoints")) {
+    const std::string map = mw2mp::gfx_preset::MapName();
+    std::error_code ec;
+    const auto per_map = dir / "waypoints" / (map + ".gscbin");
+    if (!map.empty() && std::filesystem::exists(per_map, ec)) return per_map;
+  }
+  return dir / (std::string(name) + ".gscbin");
+}
+
+uint32_t LoadOverride(PPCContext& ctx, uint8_t* base, const char* name) {
   const auto& dir = ModDir();
   if (dir.empty() || !*name || std::strstr(name, "..") || std::strchr(name, ':')) return 0;
   if (auto it = g_scripts.find(name); it != g_scripts.end()) return it->second;
   uint32_t asset = 0;
-  const std::string path = (dir / (std::string(name) + ".gscbin")).string();
+  const std::string path = OverridePath(dir, name).string();
   if (FILE* f = std::fopen(path.c_str(), "rb")) {
     std::fseek(f, 0, SEEK_END);
     const long size = std::ftell(f);
@@ -187,8 +209,10 @@ uint32_t LoadOverride(uint8_t* base, const char* name) {
     if (size >= 16 && std::fread(header, 1, 16, f) == 16 && !std::memcmp(header, "GSC\0", 4) &&
         le(4) <= uint32_t(size - 16) && le(12) == uint32_t(size - 16) - le(4)) {
       const uint32_t clen = le(4), len = le(8), blen = le(12), nlen = uint32_t(std::strlen(name)) + 1;
-      auto* memory = rex::system::kernel_state()->memory();
-      const uint32_t block = memory->SystemHeapAlloc(24 + ((nlen + 3) & ~3u) + ((clen + 3) & ~3u) + blen + 16);
+      Guest g(ctx, base);
+      const uint32_t block = g.Call32(PMem_AllocFromSource_NoDebug,
+                                      24 + ((nlen + 3) & ~3u) + ((clen + 3) & ~3u) + blen + 16, 4, kPmemType,
+                                      kPmemSourceScript);
       if (block) {
         const uint32_t pname = block + 24, pbuf = pname + ((nlen + 3) & ~3u), pcode = pbuf + ((clen + 3) & ~3u);
         std::memcpy(base + pname, name, nlen);
@@ -397,7 +421,7 @@ uint32_t AddTestClientThunk() {
 // Compiled scripts from the active mod first.
 REX_HOOK_RAW(sub_821EEBF0) {
   if (ctx.r3.u32 == kAssetScriptFile) {
-    if (const uint32_t asset = LoadOverride(base, GuestStr(base, ctx.r4.u32))) {
+    if (const uint32_t asset = LoadOverride(ctx, base, GuestStr(base, ctx.r4.u32))) {
       ctx.r3.u64 = asset;
       return;
     }
@@ -407,20 +431,22 @@ REX_HOOK_RAW(sub_821EEBF0) {
 
 // "Custom ScriptFile must return 0 to be loaded properly" (CoD Xe).
 REX_HOOK_RAW(sub_821EEEB0) {
-  if (ctx.r3.u32 == kAssetScriptFile && LoadOverride(base, GuestStr(base, ctx.r4.u32))) {
+  if (ctx.r3.u32 == kAssetScriptFile && LoadOverride(ctx, base, GuestStr(base, ctx.r4.u32))) {
     ctx.r3.u64 = 0;
     return;
   }
   __imp__sub_821EEEB0(ctx, base);
 }
 
-// Scr_GetFunction(null): the VM registers its builtins; addtestclient gets ours, and the bot table starts clean.
+// Scr_GetFunction(null): the VM registers its builtins; addtestclient gets ours, the bot table starts clean and the
+// mod's scripts are read again into this VM's script memory.
 REX_HOOK_RAW(sub_822660E8) {
   const uint32_t pname = ctx.r3.u32;
   __imp__sub_822660E8(ctx, base);
   if (!pname) {
     const uint64_t result = ctx.r3.u64;
     ResetBots();
+    g_scripts.clear();
     if (const uint32_t thunk = AddTestClientThunk()) {
       Guest g(ctx, base);
       g.Call(Scr_RegisterFunction, thunk, 0, kTokenAddTestClient);

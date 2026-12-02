@@ -14,26 +14,10 @@ init()
 	scripts\mp\bots_menu::init();
 }
 
-// The waypoints of the disc's 16 maps (Bot Warfare's scripts/mp/<map>/wps_*.gsc set level.waypoints).
+// The current map's waypoints: mw3nx's runtime answers scripts/mp/bots_waypoints with mods/<mod>/waypoints/<map>.gscbin
+// (Bot Warfare's scripts/mp/<map>/wps_*.gsc, compiled by tools/mw3/gsc/build_bot_warfare.py), else with
+// scripts/mp/bots_waypoints.gscbin below (none: Bot Warfare then plays without them).
 load_map_waypoints()
 {
-	switch ( getdvar( "mapname" ) )
-	{
-		case "mp_alpha": scripts\mp\mp_alpha\wps_lockdown::main(); break;
-		case "mp_bootleg": scripts\mp\mp_bootleg\wps_bootleg::main(); break;
-		case "mp_bravo": scripts\mp\mp_bravo\wps_mission::main(); break;
-		case "mp_carbon": scripts\mp\mp_carbon\wps_carbon::main(); break;
-		case "mp_dome": scripts\mp\mp_dome\wps_dome::main(); break;
-		case "mp_exchange": scripts\mp\mp_exchange\wps_downturn::main(); break;
-		case "mp_hardhat": scripts\mp\mp_hardhat\wps_hardhat::main(); break;
-		case "mp_interchange": scripts\mp\mp_interchange\wps_interchange::main(); break;
-		case "mp_lambeth": scripts\mp\mp_lambeth\wps_fallen::main(); break;
-		case "mp_mogadishu": scripts\mp\mp_mogadishu\wps_bakaara::main(); break;
-		case "mp_paris": scripts\mp\mp_paris\wps_resistance::main(); break;
-		case "mp_plaza2": scripts\mp\mp_plaza2\wps_arkaden::main(); break;
-		case "mp_radar": scripts\mp\mp_radar\wps_outpost::main(); break;
-		case "mp_seatown": scripts\mp\mp_seatown\wps_seatown::main(); break;
-		case "mp_underground": scripts\mp\mp_underground\wps_underground::main(); break;
-		case "mp_village": scripts\mp\mp_village\wps_village::main(); break;
-	}
+	scripts\mp\bots_waypoints::main();
 }

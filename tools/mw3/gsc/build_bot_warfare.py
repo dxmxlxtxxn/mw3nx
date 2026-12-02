@@ -83,6 +83,15 @@ def main():
         pending = [s for s in pending if s not in progress]
         if not progress:
             break
+    # 5. Each map's waypoints as waypoints/<map>.gscbin: the runtime loads only the current map's, under the name
+    #    scripts/mp/bots_waypoints (mw3mp/src/mw3mp_gsc.cpp).
+    for m in MAPS:
+        folder = os.path.join(out, "scripts", "mp", "mp_" + m)
+        bins = [f for f in os.listdir(folder)] if os.path.isdir(folder) else []
+        if len(bins) == 1:
+            os.makedirs(os.path.join(out, "waypoints"), exist_ok=True)
+            shutil.move(os.path.join(folder, bins[0]), os.path.join(out, "waypoints", "mp_" + m + ".gscbin"))
+        shutil.rmtree(folder, ignore_errors=True)
     for src in pending:
         print(f"not compiled: {src}: {errors.get(src)}")
     print(f"{len(sources) - len(pending)} of {len(sources)} scripts compiled into {out}")
