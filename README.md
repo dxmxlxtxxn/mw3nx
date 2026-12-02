@@ -51,8 +51,10 @@ la canalización de shaders y el empaquetado; lo que cambia son las direcciones 
 | Compilación para Switch (devkitA64 + libnx) | ✅ `mw3mp.nro` compila |
 | Biblioteca de shaders desde los fastfiles de MW3 | ✅ 14.367 shaders, los 16 mapas |
 | Menú principal en una Switch real | ✅ Llega al menú y carga partidas (prueba 2, renderizador de emulación) |
-| Partida jugable | ✅ 50-60 fps (38 en las zonas más pesadas) |
-| Rendimiento (PGO, detalle de modelos, culling), instalador | ⏳ Pendiente |
+| Partida jugable | ✅ 55-60 fps con la partida llena de bots (PGO + LTO + culling nativo) |
+| Rendimiento: PGO, LTO, culling nativo | ✅ Hecho |
+| Detalle de modelos, volumen de iluminación, 4 núcleos (NSP) | ⏳ Pendiente |
+| Instalador para PC | ⏳ Pendiente |
 | Bots en multijugador (Bot Warfare, menú en la cruceta) | ✅ Funcionando |
 | Campaña y Operaciones Especiales (`mw3sp`) | 🔜 Después del multijugador |
 | NSP único con campaña + multijugador | 🔜 Al final |
