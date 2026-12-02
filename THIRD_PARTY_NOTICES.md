@@ -76,3 +76,12 @@ GPL-3.0), with fmt and xxHash from `sdk/thirdparty`. The setup script downloads
 
 Call of Duty and Modern Warfare are trademarks of Activision Publishing, Inc. Nintendo Switch is a
 trademark of Nintendo. Xbox 360 is a trademark of Microsoft. This project is not affiliated with or endorsed by any of them.
+
+## mw3nx (MW3) additions
+
+| Project | Used for | License / terms |
+|---|---|---|
+| [CoD Xe](https://github.com/michaeloliverx/codxe) by michaeloliverx | `mw3mp/src/mw3mp_gsc.cpp`: script overrides, `addtestclient`, the bot methods through `getviewmodel` and the bot input, ported from its IW5 (TU24) plugin, with its addresses and structure layouts | GPL-3.0 |
+| [gsc-tool](https://github.com/xensik/gsc-tool) by xensik | Decompiling the user's gametype scripts and compiling the Bot Warfare mod for IW5 Xbox 360 (run on the user's machine) | GPL-3.0 |
+| [IW5 Bot Warfare](https://github.com/ineedbots/iw5_bot_warfare) by INeedGames / INeedBot(s) | The bots' AI, built into `mods/bot_warfare/` by `tools/mw3/gsc/build_bot_warfare.py` with mw3nx's adapter (`tools/mw3/gsc/bot_warfare/`) | The author's grant in the Bot Warfare README: use, host, modify and merge freely with credit |
+| [libmspack](https://www.cabextract.org.uk/libmspack/) (in `sdk/thirdparty`) | `tools/mw3/ff/lzxd_xbox.c`: its LZX decoder without the CAB pad byte, for MW3's fastfiles | LGPL-2.1 |
