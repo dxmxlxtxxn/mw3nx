@@ -363,7 +363,8 @@ def main():
     if a.layout == "nsp":
         say("Then install the mw3nx NSP and start Call of Duty: Modern Warfare 3 from the HOME menu.")
     else:
-        say("Put mw3mp.nro and mw3sp.nro in sdmc:/switch/mw3mp/ and sdmc:/switch/mw3sp/ and start them from hbmenu.")
+        say("Put mw3mp.nro and mw3sp.nro together in sdmc:/switch/mw3mp/ (both read the shader libraries there)\n"
+            "and start them from the Homebrew Menu.")
     say("These files come from your disc: never share them.")
 
 
