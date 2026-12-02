@@ -54,9 +54,9 @@ la canalización de shaders y el empaquetado; lo que cambia son las direcciones 
 | Partida jugable | ✅ 55-60 fps con la partida llena de bots (PGO + LTO + culling nativo) |
 | Rendimiento: PGO, LTO, culling nativo | ✅ Hecho |
 | Detalle de modelos, volumen de iluminación, 4 núcleos (NSP) | ⏳ Pendiente |
-| Instalador para PC | ⏳ Pendiente |
+| Instalador para PC (shaders de MP y campaña, bots) | 🟡 Escrito, en pruebas |
 | Bots en multijugador (Bot Warfare, menú en la cruceta) | ✅ Funcionando |
-| Campaña y Operaciones Especiales (`mw3sp`) | 🔜 Después del multijugador |
+| Campaña y Operaciones Especiales (`mw3sp`) | 🟡 Direcciones listas, primera compilación |
 | NSP único con campaña + multijugador | 🔜 Al final |
 
 El registro técnico detallado, con cada dirección y su prueba, está en [docs/MW3.md](docs/MW3.md).
@@ -153,13 +153,26 @@ adaptará a MW3 en cuanto esté lista.
 
 ## Créditos
 
-- **[mw2nx](https://github.com/kyokoxdev/mw2nx)**, de kyokoxdev: la base de este proyecto (runtime para Switch,
-  renderizador nativo, herramientas y método).
+### mw2nx, de kyokoxdev
+
+> **MW3NX no existiría sin [mw2nx](https://github.com/kyokoxdev/mw2nx).** Todo el trabajo de base es de
+> **kyokoxdev**: el runtime para Switch, el renderizador nativo en Vulkan, la canalización de shaders, el culling
+> nativo, el empaquetado en NSP, el instalador para PC y el método completo para llevar un Call of Duty de Xbox 360 a
+> la Switch. Este proyecto toma ese trabajo y lo adapta a Modern Warfare 3: las direcciones, los formatos y los
+> detalles propios de IW5. Si te gusta MW3NX, ve a darle una estrella a mw2nx.
+
+### Otros proyectos
+
 - **[ReXGlue SDK](https://github.com/rexglue/rexglue-sdk)**: la recompilación estática de la Xbox 360.
 - **[Xenia](https://github.com/xenia-project/xenia)**: el kernel y las bibliotecas de la Xbox 360 en los que se basa el
   runtime.
 - **XenonRecomp / XenosRecomp**: la traducción de shaders.
 - **mesa-switch**, **devkitPro** y **libnx**: el driver Vulkan y las herramientas para Switch.
+- **[Bot Warfare para IW5](https://github.com/ineedbots/iw5_bot_warfare)**, de INeedGames / INeedBots y sus
+  colaboradores: los bots del multijugador.
+- **[CoD Xe](https://github.com/michaeloliverx/codxe)**, de michaeloliverx: el método para cargar scripts y bots en la versión de Xbox 360.
+- **[gsc-tool](https://github.com/xensik/gsc-tool)**, de xensik: el compilador de scripts GSC.
+- **[libmspack](https://www.cabextract.org.uk/libmspack/)**: la descompresión LZX de los fastfiles.
 
 La lista completa de proyectos y licencias está en [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). La documentación
 original de mw2nx se conserva en [docs/README-mw2nx.md](docs/README-mw2nx.md).

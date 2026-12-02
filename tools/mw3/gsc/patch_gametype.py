@@ -19,4 +19,4 @@ end = text.index("\n}\n", m.end())
 line = "\n    level thread scripts\\mp\\bots_mw3nx::init();"
 if line.strip() not in text:
     text = text[:end] + line + text[end:]
-open(path, "w", encoding="utf-8").write(text)
+open(path, "w", encoding="utf-8", newline="\n").write(text)

@@ -48,7 +48,7 @@ def main():
         dst = os.path.join(gametypes, f[:-7] + ".gsc")
         shutil.copy(produced, dst)
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "patch_gametype.py"), dst], check=True)
-        sources.append(os.path.relpath(dst, tree))
+        sources.append(os.path.relpath(dst, tree).replace(os.sep, "/"))  # "/" on Windows too
     # 3. Bot Warfare and mw3nx's own scripts.
     # Not the bot chat (left out to save script memory) nor the waypoint editor (PC only).
     shutil.copytree(os.path.join(bw, "maps", "mp", "bots"), os.path.join(tree, "maps", "mp", "bots"),
@@ -76,7 +76,7 @@ def main():
         shutil.copy(os.path.join(HERE, "bot_warfare", "scripts", "mp", f), os.path.join(tree, "scripts", "mp", f))
     for root, _, files in os.walk(tree):
         for f in files:
-            p = os.path.relpath(os.path.join(root, f), tree)
+            p = os.path.relpath(os.path.join(root, f), tree).replace(os.sep, "/")
             if f.endswith(".gsc") and p not in sources and (p.startswith("maps/mp/bots") or p.startswith("scripts")):
                 sources.append(p)
     # 4. Compile until nothing more compiles: a script's includes must be compiled first.
