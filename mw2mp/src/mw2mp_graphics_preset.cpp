@@ -52,6 +52,16 @@
 #define MW2_XMODEL_LOD_FOR_DIST 1
 #endif
 
+// dvar_t's layout: MW2's (both programs) unless the game's remap header names its own (mw3mp_game_remap.h).
+#ifndef MW2_DVAR_STRIDE
+#define MW2_DVAR_STRIDE 72
+#define MW2_DVAR_TYPE 10
+#define MW2_DVAR_MODIFIED 11
+#define MW2_DVAR_CURRENT 12
+#define MW2_DVAR_LATCHED 28
+#define MW2_DVAR_RESET 44
+#endif
+
 REXCVAR_DEFINE_STRING(mw2mp_preset, "very_low", "Graphics",
                       "Graphics preset: high (the game's own settings, as the Xbox 360 runs it), medium, low or "
                       "very_low. Lower presets trade draw distance, shadows, dynamic lights, screen effects (depth "
@@ -331,7 +341,7 @@ void Resolve(const uint8_t* base) {
       continue;
     }
     for (uint32_t i = 0; i < count; ++i) {
-      const uint32_t dvar = MW2_DVAR_POOL + i * 72;
+      const uint32_t dvar = MW2_DVAR_POOL + i * MW2_DVAR_STRIDE;
       if (SameName(base, rex::memory::load_and_swap<uint32_t>(base + dvar), kSettings[s].name)) {
         g_dvars[s] = dvar;
         break;
@@ -354,33 +364,33 @@ int32_t ReadValue(const uint8_t* d, uint8_t type, int offset) {
 // marks it modified. false: that dvar is not the type the table says (left alone).
 bool Write(uint8_t* base, size_t s, int32_t value, bool only_if_different) {
   uint8_t* const d = base + g_dvars[s];
-  if (d[10] != kSettings[s].type) {
+  if (d[MW2_DVAR_TYPE] != kSettings[s].type) {
     if (!g_warned_type[s]) {
       g_warned_type[s] = true;
-      REXLOG_WARN("[preset] {} is of type {} at {:08X}, not {}: left alone", kSettings[s].name, d[10], g_dvars[s],
+      REXLOG_WARN("[preset] {} is of type {} at {:08X}, not {}: left alone", kSettings[s].name, d[MW2_DVAR_TYPE], g_dvars[s],
                   kSettings[s].type);
     }
     return false;
   }
   if (value == kGame) {  // its registered default
-    value = ReadValue(d, kSettings[s].type, 44);
+    value = ReadValue(d, kSettings[s].type, MW2_DVAR_RESET);
   }
-  const int32_t current = ReadValue(d, kSettings[s].type, 12);
+  const int32_t current = ReadValue(d, kSettings[s].type, MW2_DVAR_CURRENT);
   if (only_if_different && current == value) {
     return true;
   }
   if (kSettings[s].type == kBool) {
-    d[12] = uint8_t(value != 0);
-    d[28] = uint8_t(value != 0);
+    d[MW2_DVAR_CURRENT] = uint8_t(value != 0);
+    d[MW2_DVAR_LATCHED] = uint8_t(value != 0);
   } else if (kSettings[s].type == kFloat) {
     const uint32_t bits = std::bit_cast<uint32_t>(float(value));
-    rex::memory::store_and_swap<uint32_t>(d + 12, bits);
-    rex::memory::store_and_swap<uint32_t>(d + 28, bits);
+    rex::memory::store_and_swap<uint32_t>(d + MW2_DVAR_CURRENT, bits);
+    rex::memory::store_and_swap<uint32_t>(d + MW2_DVAR_LATCHED, bits);
   } else {
-    rex::memory::store_and_swap<int32_t>(d + 12, value);
-    rex::memory::store_and_swap<int32_t>(d + 28, value);
+    rex::memory::store_and_swap<int32_t>(d + MW2_DVAR_CURRENT, value);
+    rex::memory::store_and_swap<int32_t>(d + MW2_DVAR_LATCHED, value);
   }
-  d[11] = 1;  // modified
+  d[MW2_DVAR_MODIFIED] = 1;  // modified
   return true;
 }
 #endif
@@ -449,7 +459,7 @@ void Apply() {
         continue;
       }
       const uint8_t* d = base + g_dvars[s];
-      const int32_t v = ReadValue(d, kSettings[s].type, 12);
+      const int32_t v = ReadValue(d, kSettings[s].type, MW2_DVAR_CURRENT);
       line += fmt::format(" {} {}", kSettings[s].name, v);
     }
     REXLOG_INFO("[preset] {}{} ({} of {} dvars found; texture mips -{}):{}", kLevelNames[level],
@@ -538,7 +548,7 @@ std::string MapName() {
     }
     scanned = count;
     for (uint32_t i = 0; i < count && !dvar; ++i) {
-      const uint32_t d = MW2_DVAR_POOL + i * 72;
+      const uint32_t d = MW2_DVAR_POOL + i * MW2_DVAR_STRIDE;
       if (SameName(base, rex::memory::load_and_swap<uint32_t>(base + d), "mapname")) {
         dvar = d;
       }
@@ -547,7 +557,7 @@ std::string MapName() {
       return {};
     }
   }
-  const uint32_t text = rex::memory::load_and_swap<uint32_t>(base + dvar + 12);
+  const uint32_t text = rex::memory::load_and_swap<uint32_t>(base + dvar + MW2_DVAR_CURRENT);
   if (text < 0x80000000u) {
     return {};
   }
@@ -595,7 +605,13 @@ REX_HOOK_RAW(sub_8238E5D0) {
   ScaleScene(ctx, base, __imp__sub_8238E5D0);
 }
 #elif defined(MW3_GAME)
-// MW3: the scene setup to scale is not mapped yet (docs/MW3.md); the scene draws at full size.
+// MW3 TU24: sub_8240C830 (r3 = the video config), the same layout: li 0x400 / 0x258 to +8/+12 (scene 1024x600), 0x500 /
+// 0x2D0 to +16/+20 (display 1280x720), the MSAA samples to +24; 896x576 at +8/+12 for SD. Called from sub_8240C930 and
+// sub_8240C980.
+REX_EXTERN(__imp__sub_8240C830);
+REX_HOOK_RAW(sub_8240C830) {
+  ScaleScene(ctx, base, __imp__sub_8240C830);
+}
 #else
 REX_EXTERN(__imp__sub_823C3DD0);
 REX_HOOK_RAW(sub_823C3DD0) {

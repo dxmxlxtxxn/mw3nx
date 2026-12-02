@@ -25,6 +25,21 @@
 #define MW2_IN_GAME_DVAR 0x82713608u
 #define MW2_DVAR_VALUE_OFFSET 8
 
+// The dvar pool, for the graphics presets (mw2mp_graphics_preset.cpp). Dvar_RegisterNew (sub_8232F168) takes dvar_t
+// #count, 0x44 bytes each, from 0x837C6CE8 (lis r11,-31876; addi r28,r11,27880; mulli r9,count,0x44; add r31,r9,r28)
+// and the count from 0x837C1CC8 (lwz r11,7368(r30); cmpwi cr6,r11,0x1000). dvar_t: +0 name, +4 flags (u16, lhz in
+// Dvar_Reregister sub_8232F0B0), +6 type (stb r27,6(r31)), +7 modified (8 stb ...,7 in the dvar code), +8 current,
+// +0x18 latched, +0x28 reset (the stw / stfs of 8, 0x18, 0x28 at 0x8232F284..). Types as MW2's: bool 0
+// (Dvar_RegisterBool sub_8232F4B8: li r4,0), int 5. No LOD hook yet (MW2_XMODEL_LOD_FOR_DIST stays undefined).
+#define MW2_DVAR_POOL 0x837C6CE8u
+#define MW2_DVAR_COUNT 0x837C1CC8u
+#define MW2_DVAR_STRIDE 0x44
+#define MW2_DVAR_TYPE 6
+#define MW2_DVAR_MODIFIED 7
+#define MW2_DVAR_CURRENT 8
+#define MW2_DVAR_LATCHED 0x18
+#define MW2_DVAR_RESET 0x28
+
 // The native renderer, as MW2's default, now that tools/mw3/build_mw3mp_shaders.sh builds mw3mp_shaders.spvpack from the
 // disc's fastfiles. Test 2 ran on the SDK's Xenos GPU emulation (menus fine, a match far too slow to load):
 // mw2mp_renderer = "xenos" in mw3mp.toml goes back to it.
