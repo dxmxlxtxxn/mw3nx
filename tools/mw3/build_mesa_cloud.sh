@@ -8,6 +8,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MESA="${MESA_DIR:?}"
+PATCHES="$(cd "$(dirname "$0")" && pwd)/mesa"
 LLVM_ROOT="${LLVM_ROOT:?}"
 HOST_ROOT="${HOST_ROOT:?}"
 export DEVKITPRO="${DEVKITPRO:-$HOME/devkitpro}"
@@ -54,6 +55,10 @@ export MESA_SWITCH_RUSTC="$HOME/.cargo/bin/rustc"
 export MESA_SWITCH_BINDGEN="$HOME/.cargo/bin/bindgen"
 export SOURCE_DATE_EPOCH="$(git -C "$MESA" show -s --format=%ct HEAD)"
 cd "$MESA"
+# mw3nx's Mesa fixes (tools/mw3/mesa/*.patch), applied once.
+for p in "$PATCHES/"*.patch; do
+  git -C "$MESA" apply --reverse --check "$p" 2>/dev/null || git -C "$MESA" apply "$p"
+done
 
 if [ ! -x "$HOST_DIR/src/compiler/clc/mesa_clc" ] || [ ! -x "$HOST_DIR/src/compiler/spirv/vtn_bindgen2" ]; then
   wipe=(); [ -f "$HOST_DIR/meson-private/coredata.dat" ] && wipe=(--wipe)

@@ -1,0 +1,19 @@
+diff --git a/src/util/fossilize_db.c b/src/util/fossilize_db.c
+index 1251f5e6386..dfb23d4c94c 100644
+--- a/src/util/fossilize_db.c
++++ b/src/util/fossilize_db.c
+@@ -651,7 +651,14 @@ foz_read_entry(struct foz_db *foz_db, const uint8_t *cache_key_160bit,
+    }
+ 
+    uint32_t data_sz = entry->header.payload_size;
++   /* mw3nx: a damaged entry's size, or a heap out of room, must not crash the game (run mw3sp_001: malloc returned
++    * NULL and fread wrote to address 0). The entry is a miss and the pipeline is compiled again.
++    */
++   if (data_sz == 0 || data_sz > (64u << 20))
++      goto fail;
+    data = malloc(data_sz);
++   if (!data)
++      goto fail;
+    if (fread(data, 1, data_sz, foz_db->file[file_idx]) != data_sz)
+       goto fail;
+ 

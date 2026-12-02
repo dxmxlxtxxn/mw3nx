@@ -236,22 +236,33 @@ def shaders(pack, dst, work, tools, dxc_exe, jobs):
     dirs = {k: os.path.join(work, k) for k in ("zones", "containers", "hlsl", "spirv")}
     for d in ("zones", "containers", "spirv"):
         os.makedirs(dirs[d])
+    os.makedirs(dirs["containers"] + "_parts")
     skipped, done = [], 0
 
     def one(ff):
         zone = unzone(tools, ff, dirs["zones"])
         if not zone:
             return os.path.basename(ff)
-        r = subprocess.run([os.path.join(tools, "zone_containers_mw3" + EXE), dirs["containers"], zone],
+        # Each zone into its own folder: two zones with a shader in common never write the same file at once.
+        own = os.path.join(dirs["containers"] + "_parts", os.path.basename(ff))
+        r = subprocess.run([os.path.join(tools, "zone_containers_mw3" + EXE), own, zone],
                            capture_output=True, text=True)
         os.remove(zone)
-        return None if r.returncode == 0 else os.path.basename(ff)
+        if r.returncode:
+            return os.path.basename(ff)
+        for f in os.listdir(own):
+            target = os.path.join(dirs["containers"], f)
+            if not os.path.exists(target):
+                os.replace(os.path.join(own, f), target)
+        shutil.rmtree(own)
+        return None
     with concurrent.futures.ThreadPoolExecutor(max(1, min(jobs, 4))) as pool:  # each zone can take ~1 GB of RAM
         for bad in pool.map(one, zones):
             done += 1
             if bad:
                 skipped.append(bad)
             print(f"\r  fastfiles: {done} of {len(zones)}", end="", flush=True)
+    shutil.rmtree(dirs["containers"] + "_parts", ignore_errors=True)
     say(f"\n  {len(os.listdir(dirs['containers']))} distinct shaders"
         + (f"; not readable: {', '.join(skipped)}" if skipped else ""))
     say("  " + run(os.path.join(tools, "mw2_hlsl" + EXE), dirs["containers"], dirs["hlsl"],
