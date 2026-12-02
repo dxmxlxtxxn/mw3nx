@@ -15,7 +15,7 @@ vector_scratch_as_local = true
 setjmp_address = 0x824CBB90
 longjmp_address = 0x824CC5C0
 
-# mfmsr/mtmsrd as mw3mp: checked by tools/mw3/msr_regions_check.py after the first codegen.
+# mfmsr/mtmsrd as mw3mp: every region a pure lwarx/stwcx. CAS loop (tools/mw3/msr_regions_check.py).
 skip_msr = true
 
 [functions]
