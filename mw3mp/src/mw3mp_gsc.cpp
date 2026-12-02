@@ -56,6 +56,7 @@ REX_EXTERN(__imp__sub_82233538);  // PlayerCmd_GetViewmodel(scr_entref_t)
 REX_EXTERN(__imp__sub_822C7D60);  // SV_ClientThink(client_t*, usercmd_s*)
 REX_EXTERN(__imp__sub_822CE380);  // SV_CalcPings()
 REX_EXTERN(__imp__sub_82272800);  // G_SelectWeapon(clientNum, Weapon)
+REX_EXTERN(__imp__sub_82244378);  // G_ShutdownGame(freeScripts)
 GAME_FN(Scr_RegisterFunction, 822B13E8);        // (func, type, name token)  call only
 GAME_FN(Scr_GetNumParam, 822BFA70);             // ()  call only
 GAME_FN(Scr_GetString, 822BF108);               // (i)  call only
@@ -168,11 +169,15 @@ const std::filesystem::path& ModDir() {
   return dir;
 }
 
-// A ScriptFile for each override read in this script VM (by name); 0 = no override of that name. The VM's own
-// lookup (Scr_GetFunctionHandle, 0x822B1920) only takes code inside the game's script memory ("Could not find label
-// in script" otherwise: test 6, a ScriptFile in the system heap), so the data goes to PMem's script source as CoD Xe
-// does, which the game frees with the VM: the table starts again at every VM start (Scr_GetFunction(null) below).
+// A ScriptFile for each override read since the scripts were last freed (by name); 0 = no override of that name.
+// The VM's own lookup (Scr_GetFunctionHandle, 0x822B1920) only takes code inside the game's script memory ("Could not
+// find label in script" otherwise: test 6, a ScriptFile in the system heap), so the data goes to PMem's script source
+// as CoD Xe does: one 256 KB arena (test 7: one PMem allocation per script ran out at the ninth, "Out of memory 7"),
+// which the game frees with its scripts (G_ShutdownGame(freeScripts) below). The loaded set is ~190 KB (the gametype,
+// Bot Warfare, the gametypes it reads and the current map's waypoints).
 std::map<std::string, uint32_t> g_scripts;
+constexpr uint32_t kArenaSize = 256 * 1024;
+uint32_t g_arena = 0, g_arena_used = 0;
 constexpr uint32_t kPmemSourceScript = 3;
 // PMem's stack: CoD Xe passes 2 on the console and 0 under Xenia ("0 crashes on hardware, 2 crashes on Xenia"); this
 // runtime is Xenia's kernel.
@@ -209,10 +214,21 @@ uint32_t LoadOverride(PPCContext& ctx, uint8_t* base, const char* name) {
     if (size >= 16 && std::fread(header, 1, 16, f) == 16 && !std::memcmp(header, "GSC\0", 4) &&
         le(4) <= uint32_t(size - 16) && le(12) == uint32_t(size - 16) - le(4)) {
       const uint32_t clen = le(4), len = le(8), blen = le(12), nlen = uint32_t(std::strlen(name)) + 1;
-      Guest g(ctx, base);
-      const uint32_t block = g.Call32(PMem_AllocFromSource_NoDebug,
-                                      24 + ((nlen + 3) & ~3u) + ((clen + 3) & ~3u) + blen + 16, 4, kPmemType,
-                                      kPmemSourceScript);
+      if (!g_arena) {
+        Guest g(ctx, base);
+        g_arena = g.Call32(PMem_AllocFromSource_NoDebug, kArenaSize, 4, kPmemType, kPmemSourceScript);
+        g_arena_used = 0;
+        if (!g_arena) REXLOG_ERROR("[gsc] no script memory for the mod's {} KB", kArenaSize / 1024);
+      }
+      const uint32_t need = 24 + ((nlen + 3) & ~3u) + ((clen + 3) & ~3u) + blen + 16;
+      uint32_t block = 0;
+      if (g_arena && need <= kArenaSize - g_arena_used) {
+        block = g_arena + g_arena_used;
+        g_arena_used = (g_arena_used + need + 15) & ~15u;
+      } else if (g_arena) {
+        REXLOG_ERROR("[gsc] {}: the mod's script memory is full ({} of {} KB used, {} more needed)", name,
+                     g_arena_used / 1024, kArenaSize / 1024, need);
+      }
       if (block) {
         const uint32_t pname = block + 24, pbuf = pname + ((nlen + 3) & ~3u), pcode = pbuf + ((clen + 3) & ~3u);
         std::memcpy(base + pname, name, nlen);
@@ -438,15 +454,13 @@ REX_HOOK_RAW(sub_821EEEB0) {
   __imp__sub_821EEEB0(ctx, base);
 }
 
-// Scr_GetFunction(null): the VM registers its builtins; addtestclient gets ours, the bot table starts clean and the
-// mod's scripts are read again into this VM's script memory.
+// Scr_GetFunction(null): the VM registers its builtins; addtestclient gets ours and the bot table starts clean.
 REX_HOOK_RAW(sub_822660E8) {
   const uint32_t pname = ctx.r3.u32;
   __imp__sub_822660E8(ctx, base);
   if (!pname) {
     const uint64_t result = ctx.r3.u64;
     ResetBots();
-    g_scripts.clear();
     if (const uint32_t thunk = AddTestClientThunk()) {
       Guest g(ctx, base);
       g.Call(Scr_RegisterFunction, thunk, 0, kTokenAddTestClient);
@@ -525,4 +539,15 @@ REX_HOOK_RAW(sub_82272800) {
   const int num = ctx.r3.s32;
   if (num >= 0 && num < kMaxClients) g_bots[num].weapon = ctx.r4.u32;
   __imp__sub_82272800(ctx, base);
+}
+
+// The game frees its scripts' memory (freeScripts, not on a fast restart): the arena and the overrides go with it, and
+// the next map reads them again (CoD Xe's ResetLoadedScripts).
+REX_HOOK_RAW(sub_82244378) {
+  const bool free_scripts = ctx.r3.u32 != 0;
+  __imp__sub_82244378(ctx, base);
+  if (free_scripts) {
+    g_scripts.clear();
+    g_arena = g_arena_used = 0;
+  }
 }
