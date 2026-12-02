@@ -350,6 +350,10 @@ def main():
             f.write(s.read(e))
     say(f"Title Update 24 written: {len(TU_XEXP)} files to game/, {len(entries) - len(TU_XEXP)} to update/")
 
+    if os.path.isdir(os.path.join(HERE, "pipelines")):  # the maps' pipeline lists: fewer stutters on a first visit
+        shutil.copytree(os.path.join(HERE, "pipelines"), os.path.join(dst, "pipelines"), dirs_exist_ok=True)
+        say("pipelines/ copied")
+
     tools = os.path.join(HERE, "bin", name)
     if name == "linux":  # a zip unpacked without its file modes
         for f in os.listdir(tools):

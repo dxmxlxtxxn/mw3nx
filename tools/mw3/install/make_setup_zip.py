@@ -2,6 +2,7 @@
 
   mw3nx_setup.py, xiso.py, stfs_extract.py   the setup script and what it imports
   bin/linux/, bin/windows/                   static x86-64 tools (tools/mw3/install/build_kit_tools.sh)
+  pipelines/                                 per-map pipeline lists (data/pipelines), when present
   gsc/                                       the Bot Warfare build: tools/mw3/gsc's scripts and mw3nx's own .gsc,
                                              gsc-tool's iw5 Xbox 360 name table, IW5 Bot Warfare's sources (pinned)
   LEEME.txt, LICENSE, THIRD_PARTY_NOTICES.md
@@ -77,6 +78,10 @@ def main():
     for m in MAPS:
         shutil.copytree(bw / "scripts/mp" / f"mp_{m}", dst / "scripts/mp" / f"mp_{m}")
     shutil.copy2(bw / "README.md", dst)
+    # The pipeline lists recorded on the console (mw2mp_native_record_map_lists): which pipelines each map draws, so
+    # the game compiles them while the map loads instead of in play. Hashes and render states, no game data.
+    if (ROOT / "data/pipelines").is_dir():
+        shutil.copytree(ROOT / "data/pipelines", kit / "pipelines")
     shutil.copy2(ROOT / "LICENSE", kit)
     shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", kit)
     (kit / "LEEME.txt").write_text(LEEME.format(version=a.version), newline="\r\n")
