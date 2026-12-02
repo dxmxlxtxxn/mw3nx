@@ -40,7 +40,7 @@ namespace rex::ui::switch_saltynx {
 namespace {
 
 constexpr uint32_t kMagicFps = 0x465053;          // "SPF": NX-FPS block
-constexpr uint32_t kMagicReverseNx = 0x5452584E;  // «NXRT» en little-endian
+constexpr uint32_t kMagicReverseNx = 0x5452584E;  // "NXRT" in little-endian
 constexpr size_t kSharedSize = 0x1000;      // SaltyNX maps one page
 
 /* Resolution calls as the overlay reads them: width, height and how many times. */

@@ -5,7 +5,7 @@
   pipelines/                                 per-map pipeline lists (data/pipelines), when present
   gsc/                                       the Bot Warfare build: tools/mw3/gsc's scripts and mw3nx's own .gsc,
                                              gsc-tool's iw5 Xbox 360 name table, IW5 Bot Warfare's sources (pinned)
-  LEEME.txt, LICENSE, THIRD_PARTY_NOTICES.md
+  README.txt, LICENSE, THIRD_PARTY_NOTICES.md
 
 usage: python3 -I tools/mw3/install/make_setup_zip.py --version 0.1.0 --tools <build_kit_tools.sh output> --out DIR
 Env: GSC_TOOL (gsc-tool 1.6.2 checkout), BOT_WARFARE (ineedbots/iw5_bot_warfare checkout at BOT_WARFARE_COMMIT).
@@ -21,18 +21,18 @@ BOT_WARFARE_COMMIT = "1ca1cab3de1278a114b73715490e93873e65647e"
 MAPS = ["alpha", "bootleg", "bravo", "carbon", "dome", "exchange", "hardhat", "interchange", "lambeth", "mogadishu",
         "paris", "plaza2", "radar", "seatown", "underground", "village"]
 
-LEEME = """mw3nx {version} - instalador para PC
+README = """mw3nx {version} - PC installer
 
-1. Pon en esta carpeta la ISO de tu disco de Modern Warfare 3 (Xbox 360, USA) y el archivo
-   tu00000002_00000000 (el Title Update 24 de tu consola).
-2. Ejecuta:  python mw3nx_setup.py      (en Windows, tambien con doble clic)
-   Necesitas Python 3.11 o superior. Tarda entre 20 y 60 minutos segun el PC.
-3. Copia la carpeta sd/atmosphere a la raiz de tu tarjeta SD (combinala con la que ya existe).
-4. Instala el NSP de mw3nx y abre Call of Duty: Modern Warfare 3 desde el menu HOME.
+1. Put your Modern Warfare 3 disc ISO (Xbox 360, USA) and the file tu00000002_00000000
+   (Title Update 24, from your console) in this folder.
+2. Run:  python mw3nx_setup.py      (on Windows you can also double-click it)
+   You need Python 3.11 or later. It takes 20 to 60 minutes depending on the PC.
+3. Copy the sd/atmosphere folder to the root of your SD card (merge it with the existing one).
+4. Install the mw3nx NSP and open Call of Duty: Modern Warfare 3 from the HOME menu.
 
-Para los .nro de desarrollo:  python mw3nx_setup.py --layout nro   (y copia sd/switch a la SD).
+For the development .nro files:  python mw3nx_setup.py --layout nro   (and copy sd/switch to the SD card).
 
-Todo lo que genera sale de tu copia del juego: no lo compartas.
+Everything it generates comes from your copy of the game: do not share it.
 """
 
 
@@ -84,7 +84,7 @@ def main():
         shutil.copytree(ROOT / "data/pipelines", kit / "pipelines")
     shutil.copy2(ROOT / "LICENSE", kit)
     shutil.copy2(ROOT / "THIRD_PARTY_NOTICES.md", kit)
-    (kit / "LEEME.txt").write_text(LEEME.format(version=a.version), newline="\r\n")
+    (kit / "README.txt").write_text(README.format(version=a.version), newline="\r\n")
     for p in kit.rglob("__pycache__"):
         shutil.rmtree(p)
     archive = shutil.make_archive(str(out / name), "zip", out, name)
