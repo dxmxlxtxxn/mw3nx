@@ -57,11 +57,14 @@ REXCVAR_DEFINE_BOOL(mw2mp_native_cull, true, "MW2",
                     "(\"[native_cull]\" lines). false = the game's code only")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 
-// MW3: the bounds-tree cull is not mapped yet (docs/MW3.md); nothing below is built and the game's code culls.
-#if !defined(MW3_GAME)
 #if defined(MW2_CAMPAIGN) && MW2_CAMPAIGN
 #define MW2_CULL_FN sub_823D1598
 REX_EXTERN(__imp__sub_823D1598);
+#elif defined(MW3_GAME)
+// MW3 TU24: sub_823FE448, 1000 bytes (the same 250 instructions' shape: node fields +24/+26/+30/+36, the world's
+// +72/+76, the thread block's arrays). Its constants and offsets below; the checked phase confirms them on the device.
+#define MW2_CULL_FN sub_823FE448
+REX_EXTERN(__imp__sub_823FE448);
 #else
 #define MW2_CULL_FN sub_8240DDA0
 REX_EXTERN(__imp__sub_8240DDA0);
@@ -86,6 +89,16 @@ constexpr uint32_t kConstKeep = 0x8203E960;  // v58
 constexpr uint32_t kOutside = 0x82003994;    // float: the minimum must be above it
 constexpr uint32_t kArrayA = 32;             // offsets in the thread's block ([r13 + 0])
 constexpr uint32_t kArrayB = 36;
+#elif defined(MW3_GAME)
+constexpr uint32_t kWorld = 0x83D0016C;      // lis r10,-31792; lwz r10,364(r10); lwz r10,72(r10) at 0x823FE5A8
+constexpr uint32_t kConstMask = 0x837B7630;  // lis r8,-31877; addi r28,r8,30256
+constexpr uint32_t kConstOne = 0x837B7440;   // lis r11,-31877; addi r7,r11,29760
+constexpr uint32_t kConstMin = 0x820364D0;   // addi r29,r9,25808  (the three as MW2's, 16 bytes apart)
+constexpr uint32_t kConstW = 0x820364C0;     // addi r27,r8,25792
+constexpr uint32_t kConstKeep = 0x820364B0;  // addi r26,r11,25776
+constexpr uint32_t kOutside = 0x82049070;    // lis r10,-32251; lfs f0,-28560(r10)
+constexpr uint32_t kArrayA = 40;             // li r8,0x28; lwzx r9,r8,[r13] (list A, indices at [node + 32])
+constexpr uint32_t kArrayB = 44;             // li r8,0x2c
 #else
 constexpr uint32_t kWorld = 0x83B3CBE4;
 constexpr uint32_t kConstMask = 0x8379B860;
@@ -460,4 +473,3 @@ REX_HOOK_RAW(MW2_CULL_FN) {
     Report();
   }
 }
-#endif  // !MW3_GAME

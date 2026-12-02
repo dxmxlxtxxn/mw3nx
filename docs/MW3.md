@@ -52,9 +52,9 @@ Found by preprocessing `mw2mp/src` with the campaign and reference branches off 
 | `82413980` `82413B20` `82413D38` `82413F78` | crt | CPU skinning, 1-4 bones (r7 out, r5 count, 32-byte vertices) | `82418578` `82418720` `82418940` `82418B90` | each starts `slwi r11,r5,5`; called in order by the dispatcher sub_8241A4B0 with r7 = output |
 | `824141F8` | crt | CPU skinning, rigid one matrix (r7 out, r4 count) | (`82418E18`, never called) | `mr r11,r7; cmplwi r4,0; beqlr`, 0x100 bytes as MW2's — no bl/b reaches it in MW3 MP |
 | `824142F8` | crt | CPU skinning, rigid groups (r6 out, r4 count) | **changed**: `82418F20`, `824191F8` | MW3's second dispatcher sub_8241A5C0 calls these with r5 = u16 index list, r6 = count, r9 = output; outputs advance by count x 24 (slwi/add at 8241A638). Stamp (r9, r6 x 24): to verify on hardware |
-| `823F2810` `823F7DB8` | volume_writes | lighting volume writer | not found yet | optional: `mw2mp_native_volume_by_writes = false` falls back to hashing (2-4 % of the ring thread) |
+| `823F2810` `823F7DB8` | volume_writes | lighting volume writer | not found (no function with MW2's eight brick offsets) | optional: `mw2mp_native_volume_by_writes = false` falls back to hashing (2-4 % of the ring thread) |
 | `8232E1C0` `823C3DD0` `823ED01C` `823ED3E8` `823ED660` `823ED9C8` + `837A0868` `837A5890` | graphics_preset | draw distance / LOD / prop cull | not mapped | optional for first light: presets off |
-| `820015A4` `82055190` `820551A0` `820551B0` `8240DDA0` + `8379B610` `8379B860` `83B3CBE4` | native_cull | native culling | not mapped | optional (optimization) |
+| `820015A4` `82055190` `820551A0` `820551B0` `8240DDA0` + `8379B610` `8379B860` `83B3CBE4` | native_cull | native bounds-tree cull | `823FE448`; world `83D0016C`; mask `837B7630`, one `837B7440`; min/W/keep `820364D0`/`C0`/`B0`; outside `82049070`; arrays +40/+44 | 1000 bytes (250 instructions, as MW2's); node fields +24/+26/+30/+36, world +72/+76; the checked phase verifies the mapping on the device |
 | `mw2mp_gsc.cpp` (11) | gsc | script mods (CoD Xe's MW2 TU6 addresses) | not mapped | optional; CoD Xe may carry IW5 TU24 addresses |
 
 Tools: `tools/mw3/xref.py` (strings, lis+lo16 references, bl callers, owning function from .pdata),
