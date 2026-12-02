@@ -608,10 +608,17 @@ REX_HOOK_RAW(sub_8238E5D0) {
 // MW3 TU24: sub_8240C830 (r3 = the video config), the same layout: li 0x400 / 0x258 to +8/+12 (scene 1024x600), 0x500 /
 // 0x2D0 to +16/+20 (display 1280x720), the MSAA samples to +24; 896x576 at +8/+12 for SD. Called from sub_8240C930 and
 // sub_8240C980.
+#if defined(MW3_CAMPAIGN)
+REX_EXTERN(__imp__sub_823E1ED0);  // the campaign's (li 0x400/0x258/0x500/0x2D0 to +8..+20)
+REX_HOOK_RAW(sub_823E1ED0) {
+  ScaleScene(ctx, base, __imp__sub_823E1ED0);
+}
+#else
 REX_EXTERN(__imp__sub_8240C830);
 REX_HOOK_RAW(sub_8240C830) {
   ScaleScene(ctx, base, __imp__sub_8240C830);
 }
+#endif
 #else
 REX_EXTERN(__imp__sub_823C3DD0);
 REX_HOOK_RAW(sub_823C3DD0) {

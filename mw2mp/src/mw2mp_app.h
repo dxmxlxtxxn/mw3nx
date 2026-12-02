@@ -82,7 +82,7 @@ class Mw2mpApp : public rex::ReXApp {
   }
 
   // The SDK loads game:\default.xex (the campaign, mw2sp: MW2_CAMPAIGN keeps it); multiplayer is default_mp.xex.
-#if !MW2_CAMPAIGN
+#if !MW2_CAMPAIGN && !defined(MW3_CAMPAIGN)
   void OnLoadXexImage(std::string& xex_image) override { xex_image = "game:\\default_mp.xex"; }
 #endif
 

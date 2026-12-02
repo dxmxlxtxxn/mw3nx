@@ -69,12 +69,21 @@ REX_HOOK_RAW(sub_82371B10) { StampedKernel<__imp__sub_82371B10>(ctx, base); }
 #elif defined(MW3_GAME)
 // MW3 TU24's three kernels (tools/read_before_write.py reports the same three patterns: stvlx128 saves of v64/v65,
 // xor r30,r30,r30, and both), docs/MW3.md.
+#if defined(MW3_CAMPAIGN)
+REX_EXTERN(__imp__sub_8246C364);
+REX_EXTERN(__imp__sub_8246C830);
+REX_EXTERN(__imp__sub_8246CBC0);
+REX_HOOK_RAW(sub_8246C364) { StampedKernel<__imp__sub_8246C364>(ctx, base); }
+REX_HOOK_RAW(sub_8246C830) { StampedKernel<__imp__sub_8246C830>(ctx, base); }
+REX_HOOK_RAW(sub_8246CBC0) { StampedKernel<__imp__sub_8246CBC0>(ctx, base); }
+#else
 REX_EXTERN(__imp__sub_824F8C84);
 REX_EXTERN(__imp__sub_824F9150);
 REX_EXTERN(__imp__sub_824F94E0);
 REX_HOOK_RAW(sub_824F8C84) { StampedKernel<__imp__sub_824F8C84>(ctx, base); }
 REX_HOOK_RAW(sub_824F9150) { StampedKernel<__imp__sub_824F9150>(ctx, base); }
 REX_HOOK_RAW(sub_824F94E0) { StampedKernel<__imp__sub_824F94E0>(ctx, base); }
+#endif
 #else
 REX_EXTERN(__imp__sub_823A9D04);
 REX_EXTERN(__imp__sub_823AA1D0);
@@ -95,8 +104,13 @@ REX_HOOK_RAW(sub_823AA560) { StampedKernel<__imp__sub_823AA560>(ctx, base); }
 // MW3 TU24: sub_821AD1E8 stores r3/r4 as the load stream's next_out/avail_out (g_load 0x8288F780 +0x3C/+0x40) and
 // inflates into r3 (bl 0x821AC0F0 with stream +0x30, Z_SYNC_FLUSH). Its sibling sub_821AD118 copies with memcpy,
 // which the native memcpy already stamps.
+#if defined(MW3_CAMPAIGN)
+#define MW2_DB_READ sub_8213D008
+#define MW2_DB_READ_IMP __imp__sub_8213D008
+#else
 #define MW2_DB_READ sub_821AD1E8
 #define MW2_DB_READ_IMP __imp__sub_821AD1E8
+#endif
 #else
 #define MW2_DB_READ sub_821B0B10
 #define MW2_DB_READ_IMP __imp__sub_821B0B10
@@ -153,6 +167,20 @@ inline void StampedSkinMw3Groups(PPCContext& ctx, uint8_t* base) {
   mw2mp::page_writes::MarkGuest(out, count * 24u);
 }
 }  // namespace
+// Both dispatchers call four kernels each (sub_8241A5C0: 82418F20, 824191F8, 82419568, 82419970; the campaign's
+// sub_823EFD38: 823EE698, 823EE970, 823EECE0, 823EF0E8), the groups written back to back.
+#if defined(MW3_CAMPAIGN)
+#define MW3_SKIN(fn, out, count) REX_EXTERN(__imp__##fn); REX_HOOK_RAW(fn) { StampedSkin<__imp__##fn, out, count>(ctx, base); }
+#define MW3_SKIN_GROUPS(fn) REX_EXTERN(__imp__##fn); REX_HOOK_RAW(fn) { StampedSkinMw3Groups<__imp__##fn>(ctx, base); }
+MW3_SKIN(sub_823EDCF0, 7, 5)
+MW3_SKIN(sub_823EDE98, 7, 5)
+MW3_SKIN(sub_823EE0B8, 7, 5)
+MW3_SKIN(sub_823EE308, 7, 5)
+MW3_SKIN_GROUPS(sub_823EE698)
+MW3_SKIN_GROUPS(sub_823EE970)
+MW3_SKIN_GROUPS(sub_823EECE0)
+MW3_SKIN_GROUPS(sub_823EF0E8)
+#else
 REX_EXTERN(__imp__sub_82418578);
 REX_EXTERN(__imp__sub_82418720);
 REX_EXTERN(__imp__sub_82418940);
@@ -160,6 +188,8 @@ REX_EXTERN(__imp__sub_82418B90);
 REX_EXTERN(__imp__sub_82418E18);
 REX_EXTERN(__imp__sub_82418F20);
 REX_EXTERN(__imp__sub_824191F8);
+REX_EXTERN(__imp__sub_82419568);
+REX_EXTERN(__imp__sub_82419970);
 REX_HOOK_RAW(sub_82418578) { StampedSkin<__imp__sub_82418578, 7, 5>(ctx, base); }
 REX_HOOK_RAW(sub_82418720) { StampedSkin<__imp__sub_82418720, 7, 5>(ctx, base); }
 REX_HOOK_RAW(sub_82418940) { StampedSkin<__imp__sub_82418940, 7, 5>(ctx, base); }
@@ -167,6 +197,9 @@ REX_HOOK_RAW(sub_82418B90) { StampedSkin<__imp__sub_82418B90, 7, 5>(ctx, base); 
 REX_HOOK_RAW(sub_82418E18) { StampedSkin<__imp__sub_82418E18, 7, 4>(ctx, base); }
 REX_HOOK_RAW(sub_82418F20) { StampedSkinMw3Groups<__imp__sub_82418F20>(ctx, base); }
 REX_HOOK_RAW(sub_824191F8) { StampedSkinMw3Groups<__imp__sub_824191F8>(ctx, base); }
+REX_HOOK_RAW(sub_82419568) { StampedSkinMw3Groups<__imp__sub_82419568>(ctx, base); }
+REX_HOOK_RAW(sub_82419970) { StampedSkinMw3Groups<__imp__sub_82419970>(ctx, base); }
+#endif
 #else
 REX_EXTERN(__imp__sub_82413980);
 REX_EXTERN(__imp__sub_82413B20);
@@ -195,8 +228,13 @@ REX_HOOK_RAW(sub_824142F8) { StampedSkin<__imp__sub_824142F8, 6, 4>(ctx, base); 
 #elif defined(MW3_GAME)
 // MW3 TU24: sub_823F43A0, the same buffer layout (+4/+8 used, +16 vertex base, +20 index base, +40/+44 capacities)
 // plus a third count at +12 with its capacity at +48 (docs/MW3.md).
+#if defined(MW3_CAMPAIGN)
+#define MW2_CODE_MESH_RESERVE sub_823C9AD8
+#define MW2_CODE_MESH_RESERVE_IMP __imp__sub_823C9AD8
+#else
 #define MW2_CODE_MESH_RESERVE sub_823F43A0
 #define MW2_CODE_MESH_RESERVE_IMP __imp__sub_823F43A0
+#endif
 #else
 #define MW2_CODE_MESH_RESERVE sub_823D17F0
 #define MW2_CODE_MESH_RESERVE_IMP __imp__sub_823D17F0
@@ -262,9 +300,16 @@ constexpr uint32_t kFrameMeshState = 0x83E39200u;
 #elif defined(MW3_GAME)
 // MW3 TU24: sub_824081C0 fills the state at 0x83CB2F20 (+4 = bytes >> 5, +8, +12 vertex base, +16 index base); the
 // reserves cap it at 8448 vertices (sub_824082F8) and 18432 indices (sub_82408260), MW2's numbers.
+#if defined(MW3_CAMPAIGN)
+// The campaign's: sub_823DD860, state 0x840328A0 (reserves sub_823DD900 / 0x4800 and 0x2100).
+#define MW2_FRAME_MESH_BEGIN sub_823DD860
+#define MW2_FRAME_MESH_BEGIN_IMP __imp__sub_823DD860
+constexpr uint32_t kFrameMeshState = 0x840328A0u;
+#else
 #define MW2_FRAME_MESH_BEGIN sub_824081C0
 #define MW2_FRAME_MESH_BEGIN_IMP __imp__sub_824081C0
 constexpr uint32_t kFrameMeshState = 0x83CB2F20u;
+#endif
 #else
 #define MW2_FRAME_MESH_BEGIN sub_823F1FD0
 #define MW2_FRAME_MESH_BEGIN_IMP __imp__sub_823F1FD0
@@ -444,10 +489,18 @@ constexpr uint32_t kStreamRetrySleepSite2 = 0;
 #elif defined(MW3_GAME)
 // MW3 TU24: Sys_Sleep is sub_822AE590 (b Sleep). Two sites do "bl 0x8240A430; li r3,50; bl 0x822AE590" after a
 // failed attempt: in the loader loop sub_821F5858 (return 0x821F5B30) and in sub_821F5F48 (return 0x821F5F7C).
+#if defined(MW3_CAMPAIGN)
+// The campaign's: Sys_Sleep sub_822A5968, the same two sites (returns 0x82185AB0, 0x82185EFC).
+#define MW2_SLEEP_WRAPPER sub_822A5968
+#define MW2_SLEEP_WRAPPER_IMP __imp__sub_822A5968
+constexpr uint32_t kStreamRetrySleepSite = 0x82185AB0u;
+constexpr uint32_t kStreamRetrySleepSite2 = 0x82185EFCu;
+#else
 #define MW2_SLEEP_WRAPPER sub_822AE590
 #define MW2_SLEEP_WRAPPER_IMP __imp__sub_822AE590
 constexpr uint32_t kStreamRetrySleepSite = 0x821F5B30u;
 constexpr uint32_t kStreamRetrySleepSite2 = 0x821F5F7Cu;
+#endif
 #else
 #define MW2_SLEEP_WRAPPER sub_82292558
 #define MW2_SLEEP_WRAPPER_IMP __imp__sub_82292558

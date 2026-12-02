@@ -75,3 +75,26 @@ the native cull, the lighting volume hooks, the graphics presets' dvar pool, LOD
 - **Cover and icon:** the user's own image, passed to `tools/make_nsp.py --icon` as a local file, as mw2nx does
   (`docs/images/icon.jpg` is git-ignored). Never committed: game art is not ours to distribute.
 - Keys: the user's own `prod.keys`, passed at build time and deleted afterwards; never committed.
+
+## The mw3sp program (campaign and Special Ops)
+
+`mw3sp/` builds `mw2mp/src` with `mw3sp/src/mw3sp_game_remap.h` (`MW3_GAME` + `MW3_CAMPAIGN`); `tools/mw3/find_hooks.py`
+finds each hook by the multiplayer's patterns (it reproduces every multiplayer address).
+
+| What | Multiplayer | Campaign |
+|---|---|---|
+| VMX copy kernels | `824F8C84` `824F9150` `824F94E0` | `8246C364` `8246C830` `8246CBC0` |
+| DB_ReadXFileData | `821AD1E8` | `8213D008` |
+| D3D GPU hang handler | `820B7A48` | `820A7620` |
+| Video setup (scene scale) | `8240C830` | `823E1ED0` |
+| Bounds-tree cull | `823FE448` | `823D3B80` (world `8407FAEC`, mask `83C37BD0`, one `83C379E0`, min/W/keep `820299B0`/`A0`/`90`, outside `820025AC`, arrays +40/+44) |
+| FX code mesh reserve | `823F43A0` | `823C9AD8` |
+| Frame mesh begin / state | `824081C0` / `83CB2F20` | `823DD860` / `840328A0` |
+| Skinning, 1-4 bones | `82418578` `82418720` `82418940` `82418B90` | `823EDCF0` `823EDE98` `823EE0B8` `823EE308` |
+| Skinning, groups (four each) | `82418F20` `824191F8` `82419568` `82419970` | `823EE698` `823EE970` `823EECE0` `823EF0E8` |
+| Sys_Sleep / retry sites | `822AE590` / `821F5B30` `821F5F7C` | `822A5968` / `82185AB0` `82185EFC` |
+| Dvar pool / count | `837C6CE8` / `837C1CC8` | `83C47288` / `83C42268` |
+| In-game dvar | cl_ingame `82713608` | sv_running `83725AD8` |
+| XAudio mixer entries | `82505918` `825059E0` | `82478FA0` `82479068` |
+| setjmp / longjmp | `8255A310` / `8255B0B0` | `824CBB90` / `824CC5C0` |
+| memcpy / memset | `82558550` / `82558350` | `824C9FE0` / `824C9E80` |
