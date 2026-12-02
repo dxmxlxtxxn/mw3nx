@@ -18,7 +18,7 @@ to **TU24 = 0.0.24.2**) by static recompilation, on top of mw2nx (MW2's port, sa
 | 3 | MW2 hooks mapped to MW3 addresses | essentials done (table below); optional ones left |
 | 3b | `mw3mp/` program: shared mw2mp/src + `mw3mp_game_remap.h` (MW3_GAME branches) | done; pre-build checks pass, edited sources syntax-check for MW3 and MW2 with host clang |
 | 4 | Switch build (devkitA64 + libnx) | done: `mw3mp.nro` (45 MB) builds; devkitA64 from the devkitpro/devkita64 image, Mesa NVK by `tools/mw3/build_mesa_cloud.sh` |
-| 5 | Shader library from MW3 fastfiles | to do (zone reader for IW5) |
+| 5 | Shader library from MW3 fastfiles | done: `tools/mw3/build_mw3mp_shaders.sh`; all 16 maps + shared zones: 14,367 shaders, 0 failed |
 | 6 | Main menu on hardware | **done (test 2)**: main menu, loads a split-screen match, Xenos GPU emulation. Test 1 aborted on 0x825072A8 (vtable-only function), fixed by gaps.toml |
 
 ## Codegen findings (mw3mp/overrides.toml)

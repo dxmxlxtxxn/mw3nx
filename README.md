@@ -49,9 +49,10 @@ la canalización de shaders y el empaquetado; lo que cambia son las direcciones 
 | Adaptación de los parches de mw2nx a las direcciones de MW3 | 🟡 Lo esencial hecho ([docs/MW3.md](docs/MW3.md)) |
 | Programa `mw3mp` (fuentes de mw2nx + direcciones de MW3) | ✅ Hecho |
 | Compilación para Switch (devkitA64 + libnx) | ✅ `mw3mp.nro` compila |
-| Biblioteca de shaders desde los fastfiles de MW3 | ⏳ Pendiente |
+| Biblioteca de shaders desde los fastfiles de MW3 | ✅ 14.367 shaders, los 16 mapas |
 | Menú principal en una Switch real | ✅ Llega al menú y carga partidas (prueba 2, renderizador de emulación) |
-| Partida jugable, rendimiento, instalador | ⏳ Pendiente |
+| Partida jugable | ✅ 50-60 fps (38 en las zonas más pesadas) |
+| Rendimiento (PGO, detalle de modelos, culling), instalador | ⏳ Pendiente |
 | Campaña y Operaciones Especiales (`mw3sp`) | 🔜 Después del multijugador |
 | NSP único con campaña + multijugador | 🔜 Al final |
 
