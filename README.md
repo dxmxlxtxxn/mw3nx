@@ -9,7 +9,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
-  <img src="https://img.shields.io/badge/status-v0.1.0-green?style=for-the-badge" alt="Status: v0.1.0">
+  <img src="https://img.shields.io/badge/status-v0.1.3-green?style=for-the-badge" alt="Status: v0.1.3">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge" alt="License: GPL-3.0"></a>
 </p>
 
@@ -25,9 +25,10 @@
 </p>
 
 > [!NOTE]
-> **First release: [v0.1.0](https://github.com/dxmxlxtxxn/mw3nx/releases/latest).** The campaign, Special Ops and
-> multiplayer run on real hardware from a single installed NSP. It is an early release: expect bugs, and report them
-> with your logs (see [Reporting problems](#reporting-problems)).
+> **Latest release: [v0.1.3](https://github.com/dxmxlxtxxn/mw3nx/releases/latest)**, which fixes the freeze in
+> multiplayer and the campaign. The campaign, Special Ops and multiplayer run on real hardware from a single installed
+> NSP. It is an early release: expect bugs, and report them with your logs
+> (see [Reporting problems](#reporting-problems)).
 
 > [!IMPORTANT]
 > **This repository does not and never will contain game data.** You need your own original copy of Modern Warfare 3
