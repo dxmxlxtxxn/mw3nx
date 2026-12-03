@@ -15,6 +15,15 @@
 
 ---
 
+## See it running
+
+<p align="center">
+  <a href="https://www.youtube.com/watch?v=A59NifuHL5w">
+    <img src="https://img.youtube.com/vi/A59NifuHL5w/maxresdefault.jpg" alt="MW3NX running on a Nintendo Switch (YouTube video)" width="80%">
+  </a><br>
+  <sub>▶ Watch on YouTube: the campaign and multiplayer on a real Switch.</sub>
+</p>
+
 > [!NOTE]
 > **First release: [v0.1.0](https://github.com/dxmxlxtxxn/mw3nx/releases/latest).** The campaign, Special Ops and
 > multiplayer run on real hardware from a single installed NSP. It is an early release: expect bugs, and report them
@@ -26,7 +35,7 @@
 
 ## Contents
 
-[What it is](#what-it-is) · [Status](#status) · [Installing](#installing) · [How it works](#how-it-works) ·
+[See it running](#see-it-running) · [What it is](#what-it-is) · [Status](#status) · [Installing](#installing) · [How it works](#how-it-works) ·
 [Building from source](#building-from-source) · [Credits](#credits) · [License](#license)
 
 ## What it is
