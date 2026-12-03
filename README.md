@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://www.youtube.com/watch?v=A59NifuHL5w">
-    <img src="https://img.youtube.com/vi/A59NifuHL5w/maxresdefault.jpg" alt="MW3NX running on a Nintendo Switch (YouTube video)" width="80%">
+    <img src="docs/video.jpg" alt="MW3NX running on a Nintendo Switch (YouTube video)" width="80%">
   </a><br>
   <sub>▶ Watch on YouTube: the campaign and multiplayer on a real Switch.</sub>
 </p>
