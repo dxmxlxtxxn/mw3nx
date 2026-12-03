@@ -15,7 +15,7 @@ include(generated/rexglue.cmake)
 
 set(MW2MP_SRC "${CMAKE_CURRENT_SOURCE_DIR}/../mw2mp/src")
 include(../mw2mp/mw2mp_sources.cmake)
-add_executable(mw3mp src/main.cpp src/mw3mp_gsc.cpp ${MW2MP_SOURCES})
+add_executable(mw3mp src/main.cpp src/mw3mp_gsc.cpp src/mw3mp_turnstile.cpp ${MW2MP_SOURCES})
 rexglue_setup_target(mw3mp GPU_PLUGINS xenos)
 target_compile_options(mw3mp PRIVATE -include "${CMAKE_CURRENT_SOURCE_DIR}/src/mw3mp_game_remap.h")
 

@@ -1565,11 +1565,28 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
     }
   } else {
     if (timeout_ms == 0) {
+#if REX_PLATFORM_SWITCH
+      // mw3mp_017, a match frozen for good: Worker0 and Worker1 spun in a ticket lock (sub_82223148) calling Sleep(0)
+      // while nothing was drawn. sched_yield on Horizon only hands the core to a thread of the same priority, so a
+      // lock holder of lower priority on that core never ran again (and the freeze ended only if the kernel moved a
+      // thread). A thread that keeps calling Sleep(0) sleeps for real now and then, which lets any thread run.
+      thread_local uint32_t zero_delays = 0;
+      if (++zero_delays >= 32) {
+        zero_delays = 0;
+        rex::thread::Sleep(std::chrono::microseconds(50));
+      } else if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
+        zero_delays = 0;
+        rex::thread::Sleep(std::chrono::microseconds(100));
+      } else {
+        rex::thread::MaybeYield();
+      }
+#else
       if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
         rex::thread::Sleep(std::chrono::microseconds(100));
       } else {
         rex::thread::MaybeYield();
       }
+#endif
     } else if (DelayReported(thread_name_)) {
       const auto before = std::chrono::steady_clock::now();
       rex::thread::Sleep(std::chrono::milliseconds(timeout_ms));
