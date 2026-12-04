@@ -265,6 +265,7 @@ def shaders(pack, dst, work, tools, dxc_exe, jobs):
     shutil.rmtree(dirs["containers"] + "_parts", ignore_errors=True)
     say(f"\n  {len(os.listdir(dirs['containers']))} distinct shaders"
         + (f"; not readable: {', '.join(skipped)}" if skipped else ""))
+    say("  translating the shaders (several minutes with no progress shown: do not close this window)")
     say("  " + run(os.path.join(tools, "mw2_hlsl" + EXE), dirs["containers"], dirs["hlsl"],
                    os.path.join(tools, "shader_common.h")).strip().splitlines()[-1])
     hlsl = sorted(os.path.join(r, f) for r, _, fs in os.walk(dirs["hlsl"]) for f in fs if f.endswith(".hlsl"))
@@ -361,7 +362,10 @@ def main():
                 os.chmod(os.path.join(tools, f), 0o755)
     if not a.no_shaders:
         dxc_exe = dxc(cache, name)
+        say("Building the shader libraries: multiplayer first, then the campaign. Keep this window open until it says "
+            "Done at the end.")
         for pack in ("mw3mp_shaders", "mw3sp_shaders"):
+            say(f"{pack}:")
             if a.redo or not os.path.isfile(os.path.join(dst, pack + ".spvidx")):
                 shaders(pack, dst, os.path.join(a.out, "work"), tools, dxc_exe, a.jobs)
             else:
@@ -374,6 +378,7 @@ def main():
 
     say()
     top = "atmosphere" if a.layout == "nsp" else "switch"
+    say("=" * 60)
     say(f"Done. Copy {os.path.join(a.out, top)} to the root of your SD card (merge it with the folder already there).")
     if a.layout == "nsp":
         say("Then install the mw3nx NSP and start Call of Duty: Modern Warfare 3 from the HOME menu.")
