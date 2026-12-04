@@ -150,6 +150,8 @@ struct WindowHitch {
 };
 WindowHitch g_hitches[kMaxHitches];
 std::atomic<u32> g_num_hitches{0};
+// Every long frame since start, for the performance reports (g_num_hitches is per profile window).
+std::atomic<u32> g_hitches_total{0};
 Sample g_samples[kMaxSamples];
 size_t g_sample_count = 0;
 
@@ -1301,10 +1303,23 @@ void RexSwitchPerfSetReport(bool on) {
 
 // A long frame, in armGetSystemTick ticks (see WindowHitch).
 void RexSwitchPerfHitch(u64 start, u64 end) {
+  g_hitches_total.fetch_add(1, std::memory_order_relaxed);
   const u32 i = g_num_hitches.fetch_add(1);
   if (i < kMaxHitches) {
     g_hitches[i] = {start, end};
   }
+}
+
+// For the performance reports (mw2mp_perf_reports.cpp): frames presented and long frames since start, and the
+// internal resolution (width << 16 | height).
+u64 RexSwitchPerfFrames(void) {
+  return g_counters[0].load(std::memory_order_relaxed);
+}
+u32 RexSwitchPerfHitches(void) {
+  return g_hitches_total.load(std::memory_order_relaxed);
+}
+u32 RexSwitchPerfResolutionGet(void) {
+  return g_resolution.load(std::memory_order_relaxed);
 }
 
 void RexSwitchPerfResolution(unsigned width_px, unsigned height_px) {

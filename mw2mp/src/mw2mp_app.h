@@ -18,6 +18,7 @@
 #include "mw2mp_first_start.h"
 #include "mw2mp_launch.h"
 #include "mw2mp_user_name.h"
+#include "mw2mp_perf_reports.h"
 #include "native/mw2mp_native_system.h"
 #include "native/render/mw2mp_native_precompile.h"
 #include "native/render/mw2mp_graphics_settings.h"
@@ -43,6 +44,9 @@ extern "C" uint32_t socketInitialize(const SocketInitConfig* config);
 extern "C" void RexSwitchPerfSetReport(bool on);
 #endif
 
+REXCVAR_DEFINE_BOOL(mw3nx_perf_reports, false, "MW2",
+                    "Anonymous performance reports (fps, long frames, map, clocks; nothing personal), sent when a level "
+                    "ends: see PRIVACY.md. Unset, the installer's answer (perf_reports.txt) decides");
 REXCVAR_DEFINE_BOOL(mw2mp_profile_report, false, "MW2",
                     "Development: the 10 s CPU/thread profile report in logs/rex/rex_profile.log (stack sampling "
                     "still needs logs/rex/profile_stacks.flag)")
@@ -123,6 +127,11 @@ class Mw2mpApp : public rex::ReXApp {
     mw2mp::ConfigureCores();
 #if REX_PLATFORM_SWITCH
     RexSwitchPerfSetReport(REXCVAR_GET(mw2mp_profile_report));
+    // Opt in: the toml when it names mw3nx_perf_reports, else the installer's question (perf_reports.txt).
+    const bool reports = rex::cvar::GetFlagSource("mw3nx_perf_reports") != rex::cvar::Source::kDefault
+                             ? REXCVAR_GET(mw3nx_perf_reports)
+                             : mw2mp::perf_reports::InstallerSaidYes(rex::filesystem::GetExecutableFolder().string());
+    mw2mp::perf_reports::Start(reports, [](const char* text) { REXLOG_INFO("{}", text); });
 #endif
   }
 

@@ -1,0 +1,58 @@
+# Privacy: anonymous performance reports
+
+mw3nx can send short, anonymous performance reports. They let the port be tuned with numbers from many consoles,
+not just one. **They are off unless you say yes**, in the installer or in the toml.
+
+## What a report contains
+
+Each report is one line of text that covers one level you played (a map or a mission):
+
+| Field | Meaning |
+|---|---|
+| `v` | mw3nx version (for example `0.2.1`) |
+| `g` | `mp` (multiplayer) or `sp` (campaign) |
+| `map` | the level's internal name (for example `mp_dome`) |
+| `s` | seconds played on it, loading screens left out |
+| `avg`, `p1`, `p5`, `p50` | average frames per second, and the fps of the worst 1 %, 5 % and 50 % of those seconds |
+| `u30`, `u50` | seconds under 30 and under 50 fps |
+| `h45` | frames that took over 45 ms (stutters) |
+| `dock` | 1 docked, 0 handheld |
+| `model` | the console model number (original, Lite, OLED…) |
+| `cpu`, `gpu`, `emc` | CPU, GPU and memory clocks in MHz (shows overclocking) |
+| `res` | the game's internal resolution |
+| `run`, `n` | a random number made fresh each time the game starts, and the level's order in that run. They group one run's lines together and say nothing about you or your console |
+| `part` | 1 when the game was closed in the middle of the level |
+| `k` | a checksum, so lines that the game did not write can be thrown away |
+
+**It never contains:** your user name or gamertag, your console's serial number or any other ID that stays the same,
+your saves, your game files, your contacts or friends, or what you type.
+
+## Where it goes and who sees it
+
+Reports are sent over HTTPS to a Google Form owned by the mw3nx maintainer, and land in a private spreadsheet that
+only the maintainer reads. Google receives the connection, as with any website, but the form does not record your
+IP address or Google account. The numbers may be published in summary form (for example "Dome averages 58 fps
+docked").
+
+## When it sends, and the cost to the game
+
+- **Never while you play a level.** A report is sent when the level ends (on the loading screen), or about a minute
+  after the game starts, for a report the previous session could not send.
+- One try with a few seconds' limit. With no internet the report waits on the SD card, at most 20 of them, and is
+  sent next time.
+- It runs at the lowest thread priority on the console, and the encryption runs in the console's own system
+  service, not in the game. The numbers come from counters the game already keeps.
+- Every 5 minutes the current level's line, a few hundred bytes, is saved to `logs/rex/perf_current.txt`, so a
+  level is not lost when you close the game in the middle of it.
+
+The waiting reports are in `logs/rex/perf_pending.txt` inside the game's folder on the SD card, so you can read
+exactly what is sent.
+
+## Turning it on or off
+
+- **The installer** asks once. Your answer is saved in `perf_reports.txt` in the game's folder
+  (`sdmc:/atmosphere/contents/01F2D6C0A9E50000/`), containing `yes` or `no`. Edit it at any time.
+- **The toml** decides over that file: add `mw3nx_perf_reports = false` (or `true`) to `mw3mp.toml` and
+  `mw3sp.toml`.
+
+The code is in [`mw2mp/src/mw2mp_perf_reports.cpp`](mw2mp/src/mw2mp_perf_reports.cpp).

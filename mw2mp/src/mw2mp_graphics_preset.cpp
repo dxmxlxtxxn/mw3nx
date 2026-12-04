@@ -539,7 +539,8 @@ uint32_t TextureMipsMinus() {
 std::string MapName() {
 #ifdef MW2_DVAR_POOL
   // "mapname", a string dvar: its current value (+12) points at the name. Set when the server spawns a level.
-  static uint32_t dvar = 0, scanned = 0;
+  // Per thread: the ring thread and the performance reports' thread (mw2mp_perf_reports.cpp) both ask.
+  static thread_local uint32_t dvar = 0, scanned = 0;
   const uint8_t* const base = rex::system::kernel_memory()->virtual_membase();
   if (!dvar) {
     const uint32_t count = rex::memory::load_and_swap<uint32_t>(base + MW2_DVAR_COUNT);

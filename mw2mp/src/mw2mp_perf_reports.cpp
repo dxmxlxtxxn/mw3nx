@@ -1,0 +1,457 @@
+// Anonymous performance reports, opt in: the player says yes in the installer (perf_reports.txt) or in the toml
+// (mw3nx_perf_reports). What is sent and when is in PRIVACY.md; keep the two in step.
+//
+// Built to cost the game nothing:
+//   - Nothing is added to the game's threads. The frame counter and the long-frame counter already exist
+//     (switch_perf.cpp); one thread at the lowest priority there is (0x3F) reads them once a second.
+//   - Nothing goes to the network while a level is played. A report is sent when the level changes (a loading screen)
+//     and, for the last run's leftovers, a while after start. One try, a few seconds at most; a failure is dropped.
+//   - TLS is the console's own ssl service: the handshake runs in that system process, not in the game.
+//   - The SD card sees one line of a few hundred bytes every 5 minutes (a checkpoint, so a level the player leaves by
+//     closing the game is not lost) and one when a level ends. The rex log writes more than that.
+//   - Anything that fails turns the reporter off for the rest of the run, quietly.
+//
+// Its own file with switch.h only: switch.h's typedefs collide with rex's headers.
+
+#include "mw2mp_perf_reports.h"
+
+#if defined(__SWITCH__)
+#include <switch.h>
+
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+#include <fstream>
+#include <sstream>
+#include <vector>
+#endif
+
+extern "C" const char* RexSwitchLogDir(void);
+
+namespace mw2mp::gfx_preset {
+std::string MapName();
+}
+
+#if defined(__SWITCH__)
+extern "C" {
+uint64_t RexSwitchPerfFrames(void);
+uint32_t RexSwitchPerfHitches(void);
+uint32_t RexSwitchPerfResolutionGet(void);
+void RexSwitchPerfSetThreadName(u32 handle, const char* name);
+}
+#endif
+
+namespace mw2mp::perf_reports {
+
+bool InstallerSaidYes(const std::string& folder) {
+  std::ifstream in(folder + "/perf_reports.txt");
+  std::string word;
+  return in >> word && (word == "yes" || word == "y");
+}
+
+#if !defined(__SWITCH__)
+
+void Start(bool, void (*)(const char*)) {}
+
+#else
+
+namespace {
+
+// The Google Form the reports go to: one paragraph field ("report"), its answers in the maintainer's sheet.
+constexpr const char* kHost = "docs.google.com";
+constexpr const char* kPath = "/forms/d/e/1FAIpQLSdVUYm2wnOELGjs-NCyJB3aJx_S5Bwo5fu0kLuEcmU5PPA9TA/formResponse";
+constexpr const char* kField = "entry.1655086875";
+// Not a secret (it is in a public repository): it only lets the sheet drop lines nobody's game wrote.
+constexpr const char* kSalt = "mw3nx perf report|1";
+
+#if defined(MW3_CAMPAIGN)
+constexpr const char* kGame = "sp";
+#else
+constexpr const char* kGame = "mp";
+#endif
+
+constexpr int kBootDelaySeconds = 45;       // the logos and the first menu go first
+constexpr int kCheckpointSeconds = 300;     // the level so far, on the SD card
+constexpr int kSegmentMaxSeconds = 1200;    // a long stay on one level is cut in 20 minute reports
+constexpr int kMinSegmentSeconds = 60;      // shorter levels say nothing useful
+constexpr int kMaxPending = 20;             // lines kept for later; older ones go
+constexpr int kNetTimeoutSeconds = 6;
+constexpr int kFpsBuckets = 128;
+
+void (*g_log)(const char*) = nullptr;
+Thread g_thread;
+uint32_t g_session = 0;  // random per start: groups one run's lines, nothing more
+unsigned g_segment_index = 0;
+
+void Log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+void Log(const char* fmt, ...) {
+  if (!g_log) {
+    return;
+  }
+  char text[256];
+  va_list args;
+  va_start(args, fmt);
+  std::vsnprintf(text, sizeof(text), fmt, args);
+  va_end(args);
+  g_log(text);
+}
+
+std::string Dir() {
+  return RexSwitchLogDir();
+}
+std::string PendingPath() {
+  return Dir() + "perf_pending.txt";
+}
+std::string CurrentPath() {
+  return Dir() + "perf_current.txt";
+}
+
+struct Segment {
+  std::string map;
+  uint32_t seconds = 0;  // seconds with frames (loading screens and the HOME menu left out)
+  uint64_t frames = 0;
+  uint32_t hitches = 0;  // frames over 45 ms
+  uint32_t hist[kFpsBuckets] = {};
+
+  void Add(double fps, uint32_t long_frames) {
+    ++seconds;
+    frames += uint64_t(fps + 0.5);
+    hitches += long_frames;
+    hist[std::min<int>(kFpsBuckets - 1, std::max(0, int(fps)))]++;
+  }
+  // The fps that this share of the seconds stayed under (0.01: the worst 1 %).
+  int Low(double share) const {
+    const uint32_t want = std::max<uint32_t>(1, uint32_t(seconds * share));
+    uint32_t seen = 0;
+    for (int i = 0; i < kFpsBuckets; ++i) {
+      seen += hist[i];
+      if (seen >= want) {
+        return i;
+      }
+    }
+    return 0;
+  }
+  uint32_t Under(int fps) const {
+    uint32_t n = 0;
+    for (int i = 0; i < fps && i < kFpsBuckets; ++i) {
+      n += hist[i];
+    }
+    return n;
+  }
+};
+
+// The console's clocks now (MHz), 0 when unknown.
+void Clocks(uint32_t mhz[3]) {
+  mhz[0] = mhz[1] = mhz[2] = 0;
+  if (!hosversionAtLeast(8, 0, 0) || R_FAILED(clkrstInitialize())) {
+    return;
+  }
+  const PcvModuleId modules[3] = {PcvModuleId_CpuBus, PcvModuleId_GPU, PcvModuleId_EMC};
+  for (int i = 0; i < 3; ++i) {
+    ClkrstSession s;
+    if (R_SUCCEEDED(clkrstOpenSession(&s, modules[i], 3))) {
+      u32 hz = 0;
+      if (R_SUCCEEDED(clkrstGetClockRate(&s, &hz))) {
+        mhz[i] = hz / 1000000;
+      }
+      clkrstCloseSession(&s);
+    }
+  }
+  clkrstExit();
+}
+
+int Model() {
+  static int model = -1;
+  if (model < 0) {
+    model = 0;
+    SetSysProductModel m = SetSysProductModel_Invalid;
+    if (R_SUCCEEDED(setsysInitialize())) {
+      if (R_SUCCEEDED(setsysGetProductModel(&m))) {
+        model = int(m);
+      }
+      setsysExit();
+    }
+  }
+  return model;
+}
+
+const std::string& Version() {
+  static std::string version;
+  if (version.empty()) {
+    char text[0x10] = {};
+    version = R_SUCCEEDED(appletGetDisplayVersion(text)) && text[0] ? std::string(text, strnlen(text, sizeof(text)))
+                                                                    : "nro";
+  }
+  return version;
+}
+
+uint32_t Fnv(const std::string& s) {
+  uint32_t h = 2166136261u;
+  for (unsigned char c : s) {
+    h = (h ^ c) * 16777619u;
+  }
+  return h;
+}
+
+// One line: key=value pairs, ';' between them. The sheet splits them (the maintainer's side).
+std::string Line(const Segment& seg, bool partial) {
+  uint32_t mhz[3];
+  Clocks(mhz);
+  const uint32_t res = RexSwitchPerfResolutionGet();
+  const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
+  char text[512];
+  std::snprintf(text, sizeof(text),
+                "v=%s;g=%s;map=%s;s=%u;avg=%.1f;p1=%d;p5=%d;p50=%d;u30=%u;u50=%u;h45=%u;dock=%d;model=%d;cpu=%u;"
+                "gpu=%u;emc=%u;res=%ux%u;run=%08x;n=%u;part=%d",
+                Version().c_str(), kGame, seg.map.c_str(), seg.seconds,
+                seg.seconds ? double(seg.frames) / seg.seconds : 0.0, seg.Low(0.01), seg.Low(0.05), seg.Low(0.5),
+                seg.Under(30), seg.Under(50), seg.hitches, docked ? 1 : 0, Model(), mhz[0], mhz[1], mhz[2],
+                res >> 16, res & 0xFFFF, g_session, g_segment_index, partial ? 1 : 0);
+  std::string line = text;
+  char sig[16];
+  std::snprintf(sig, sizeof(sig), ";k=%08x", Fnv(kSalt + line));
+  return line + sig;
+}
+
+std::vector<std::string> ReadLines(const std::string& path) {
+  std::vector<std::string> lines;
+  std::ifstream in(path);
+  for (std::string l; std::getline(in, l);) {
+    if (!l.empty() && l.size() < 600) {
+      lines.push_back(l);
+    }
+  }
+  return lines;
+}
+
+void WriteLines(const std::string& path, const std::vector<std::string>& lines) {
+  if (lines.empty()) {
+    std::remove(path.c_str());
+    return;
+  }
+  if (FILE* f = std::fopen(path.c_str(), "w")) {
+    for (const auto& l : lines) {
+      std::fprintf(f, "%s\n", l.c_str());
+    }
+    std::fclose(f);
+  }
+}
+
+void Queue(const std::string& line) {
+  auto lines = ReadLines(PendingPath());
+  lines.push_back(line);
+  if (lines.size() > size_t(kMaxPending)) {
+    lines.erase(lines.begin(), lines.end() - kMaxPending);
+  }
+  WriteLines(PendingPath(), lines);
+}
+
+std::string UrlEncode(const std::string& s) {
+  std::string out;
+  char hex[4];
+  for (unsigned char c : s) {
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+        c == '.' || c == '~') {
+      out += char(c);
+    } else {
+      std::snprintf(hex, sizeof(hex), "%%%02X", c);
+      out += hex;
+    }
+  }
+  return out;
+}
+
+bool g_ssl = false;
+
+// One HTTPS POST to the form. True when the server answered 2xx or 3xx.
+bool Post(const std::string& line) {
+  if (!g_ssl) {
+    if (R_FAILED(sslInitialize(1))) {
+      Log("[perf-reports] the ssl service is not available");
+      return false;
+    }
+    g_ssl = true;
+  }
+  addrinfo hints{}, *found = nullptr;
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  if (getaddrinfo(kHost, "443", &hints, &found) != 0 || !found) {
+    Log("[perf-reports] no address for %s (offline?)", kHost);
+    return false;
+  }
+  const int fd = socket(AF_INET, SOCK_STREAM, 0);
+  bool ok = false;
+  if (fd >= 0) {
+    timeval tv{kNetTimeoutSeconds, 0};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+    if (connect(fd, found->ai_addr, found->ai_addrlen) != 0) {
+      Log("[perf-reports] no connection to %s", kHost);
+      close(fd);
+    } else {
+      SslContext ctx{};
+      SslConnection conn{};
+      if (R_SUCCEEDED(sslCreateContext(&ctx, SslVersion_Auto))) {
+        if (R_SUCCEEDED(sslContextCreateConnection(&ctx, &conn))) {
+          // The socket now belongs to the ssl service (closed with the connection).
+          if (socketSslConnectionSetSocketDescriptor(&conn, fd) == -1 && errno != ENOENT) {
+            close(fd);
+          } else {
+            sslConnectionSetHostName(&conn, kHost, std::strlen(kHost));
+            sslConnectionSetIoMode(&conn, SslIoMode_Blocking);
+            const Result hs = sslConnectionDoHandshake(&conn, nullptr, nullptr, nullptr, 0);
+            if (R_FAILED(hs)) {
+              Log("[perf-reports] TLS handshake failed: 0x%x", hs);
+            } else {
+              const std::string body = std::string(kField) + "=" + UrlEncode(line);
+              char head[512];
+              std::snprintf(head, sizeof(head),
+                            "POST %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: mw3nx\r\n"
+                            "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %zu\r\n"
+                            "Connection: close\r\n\r\n",
+                            kPath, kHost, body.size());
+              const std::string request = head + body;
+              u32 written = 0;
+              if (R_SUCCEEDED(sslConnectionWrite(&conn, request.data(), request.size(), &written)) &&
+                  written == request.size()) {
+                char reply[64] = {};
+                u32 got = 0;
+                if (R_SUCCEEDED(sslConnectionRead(&conn, reply, sizeof(reply) - 1, &got)) && got >= 12) {
+                  ok = std::strncmp(reply, "HTTP/1.", 7) == 0 && (reply[9] == '2' || reply[9] == '3');
+                  if (!ok) {
+                    Log("[perf-reports] the form answered %.12s", reply);
+                  }
+                }
+              }
+            }
+          }
+          sslConnectionClose(&conn);
+        }
+        sslContextClose(&ctx);
+      }
+    }
+  }
+  freeaddrinfo(found);
+  return ok;
+}
+
+// Sends what waits, oldest first; stops at the first failure (the rest waits for the next level change).
+void SendPending() {
+  auto lines = ReadLines(PendingPath());
+  if (lines.empty()) {
+    return;
+  }
+  size_t sent = 0;
+  while (sent < lines.size() && sent < 10 && Post(lines[sent])) {
+    ++sent;
+  }
+  lines.erase(lines.begin(), lines.begin() + sent);
+  WriteLines(PendingPath(), lines);
+  Log("[perf-reports] %zu report(s) sent, %zu waiting", sent, lines.size());
+}
+
+void Close(Segment& seg) {
+  if (!seg.map.empty() && seg.seconds >= uint32_t(kMinSegmentSeconds)) {
+    Queue(Line(seg, false));
+    ++g_segment_index;
+  }
+  std::remove(CurrentPath().c_str());
+}
+
+void Main(void*) {
+  RexSwitchPerfSetThreadName(threadGetCurHandle(), "perf reports");
+  const u64 freq = armGetSystemTickFreq();
+  svcSleepThread(int64_t(kBootDelaySeconds) * 1000000000LL);
+
+  // A checkpoint the last run left (the game was closed in a level): it is that level's report.
+  {
+    auto current = ReadLines(CurrentPath());
+    if (!current.empty()) {
+      Queue(current.back());
+      std::remove(CurrentPath().c_str());
+    }
+  }
+  bool want_send = true;
+
+  Segment seg;
+  uint64_t last_frames = RexSwitchPerfFrames();
+  uint32_t last_hitches = RexSwitchPerfHitches();
+  u64 last_tick = armGetSystemTick();
+  uint32_t checkpoint_at = kCheckpointSeconds;
+  int quiet = 0;  // seconds since the last level change
+
+  while (true) {
+    svcSleepThread(1000000000LL);
+    const u64 now = armGetSystemTick();
+    const uint64_t frames = RexSwitchPerfFrames();
+    const uint32_t hitches = RexSwitchPerfHitches();
+    const double elapsed = double(now - last_tick) / double(freq);
+    const double fps = elapsed > 0.0 ? double(frames - last_frames) / elapsed : 0.0;
+    const uint32_t long_frames = hitches - last_hitches;
+    last_tick = now;
+    last_frames = frames;
+    last_hitches = hitches;
+
+    const std::string map = mw2mp::gfx_preset::MapName();
+    if (map != seg.map) {
+      Close(seg);
+      seg = Segment{};
+      seg.map = map;
+      checkpoint_at = kCheckpointSeconds;
+      want_send = true;
+      quiet = 0;
+    }
+    // Under 5 fps is a loading screen or the HOME menu: not part of the level's numbers. Elapsed over 2 s: the
+    // console slept.
+    if (!map.empty() && fps >= 5.0 && elapsed < 2.0) {
+      seg.Add(fps, long_frames);
+    }
+    if (seg.seconds >= uint32_t(kSegmentMaxSeconds)) {
+      Close(seg);
+      const std::string keep = seg.map;
+      seg = Segment{};
+      seg.map = keep;
+      checkpoint_at = kCheckpointSeconds;
+    } else if (seg.seconds >= checkpoint_at) {
+      checkpoint_at += kCheckpointSeconds;
+      WriteLines(CurrentPath(), {Line(seg, true)});
+    }
+    // Send in the first seconds after a level change (the loading screen) or from the menus, never later in a level.
+    ++quiet;
+    if (want_send && (quiet <= 10 || map.empty())) {
+      want_send = false;
+      SendPending();
+    }
+  }
+}
+
+}  // namespace
+
+void Start(bool on, void (*log)(const char* text)) {
+  g_log = log;
+  if (!on) {
+    Log("[perf-reports] off (anonymous performance reports: see PRIVACY.md to turn them on)");
+    return;
+  }
+  u64 r = 0;
+  randomGet(&r, sizeof(r));
+  g_session = uint32_t(r);
+  // 0x3F: the lowest priority, so it only runs when no game thread wants the core. Small stack, any core.
+  if (R_SUCCEEDED(threadCreate(&g_thread, Main, nullptr, nullptr, 0x8000, 0x3F, -2))) {
+    threadStart(&g_thread);
+    Log("[perf-reports] on: anonymous performance numbers once a level ends (PRIVACY.md)");
+  }
+}
+
+#endif
+
+}  // namespace mw2mp::perf_reports

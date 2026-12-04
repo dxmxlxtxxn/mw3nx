@@ -100,6 +100,28 @@ def ask(prompt):
         sys.exit("\nnothing given: pass it on the command line (python mw3nx_setup.py --help)")
 
 
+def perf_reports_answer(given):
+    """The player's choice about anonymous performance reports (mw2mp/src/mw2mp_perf_reports.cpp, PRIVACY.md)."""
+    if given:
+        return given
+    if not sys.stdin.isatty():
+        return "no"
+    say()
+    say("Help make mw3nx faster? The game can send anonymous performance reports when a level ends:")
+    say("  frames per second, long frames, the map, the console's clocks, dock or handheld, the console model.")
+    say("  Nothing personal: no user name, no serial number, no IP kept, no game files. It never sends while you play")
+    say("  a level and does not slow the game down. Details: PRIVACY.md on the project's GitHub page.")
+    while True:
+        try:
+            answer = input("Send anonymous performance reports? [y/N]: ").strip().lower()
+        except EOFError:
+            return "no"
+        if answer in ("", "n", "no"):
+            return "no"
+        if answer in ("y", "yes", "s", "si", "sí"):
+            return "yes"
+
+
 def find_iso(given):
     if given:
         return given
@@ -330,6 +352,9 @@ def main():
     ap.add_argument("--no-bots", action="store_true", help="skip the Bot Warfare mod")
     ap.add_argument("--redo", action="store_true", help="rebuild the shader libraries and the mod that already exist")
     ap.add_argument("--any-disc", action="store_true", help="carry on with a disc that is not the USA one")
+    ap.add_argument("--perf-reports", choices=("yes", "no"),
+                    help="send anonymous performance reports (fps, map, clocks; nothing personal: see PRIVACY.md). "
+                         "Asked when not given")
     a = ap.parse_args()
 
     iso = find_iso(a.iso)
@@ -342,6 +367,7 @@ def main():
     s, entries = title_update(tu)
 
     dst = os.path.join(a.out, *(("atmosphere", "contents", APP_ID) if a.layout == "nsp" else ("switch", "mw3mp")))
+    reports = perf_reports_answer(a.perf_reports)
     cache = os.path.join(a.out, "cache")
     os.makedirs(cache, exist_ok=True)
     extract(iso, dst)
@@ -375,6 +401,11 @@ def main():
             bots(dst, os.path.join(a.out, "work"), tools)
         else:
             say("Bot Warfare: already built (--redo to build it again)")
+
+    os.makedirs(dst, exist_ok=True)
+    with open(os.path.join(dst, "perf_reports.txt"), "w") as f:
+        f.write(reports + "\n")
+    say(f"Anonymous performance reports: {reports} (change it in perf_reports.txt or run this again)")
 
     say()
     top = "atmosphere" if a.layout == "nsp" else "switch"

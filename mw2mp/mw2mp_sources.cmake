@@ -4,6 +4,8 @@ set(MW2MP_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_native_stubs.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_benchmark.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_user_name.cpp
+    # Anonymous performance reports, opt in (PRIVACY.md)
+    ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_perf_reports.cpp
     # Campaign <-> Multiplayer in the installed program (XamLoaderLaunchTitle restarts into the other NRO)
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_launch.cpp
     # The installed program's first start: its SD card folder and the missing files screen

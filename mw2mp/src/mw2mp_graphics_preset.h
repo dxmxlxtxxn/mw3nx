@@ -18,7 +18,7 @@ inline std::atomic<uint64_t> g_draw_work_ns{0};
 // Mip levels the world's textures start lower at (the renderer's sampler floor); 0 = the game's own.
 uint32_t TextureMipsMinus();
 
-// The level loaded ("mapname" dvar), or empty when not known yet. Ring thread.
+// The level loaded ("mapname" dvar), or empty when not known yet. Any thread (it reads guest memory only).
 std::string MapName();
 
 // Split screen (Spec Ops co-op): the renderer's scene views in the frame just shown, each a half-height resolve of the

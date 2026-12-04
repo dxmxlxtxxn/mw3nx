@@ -140,6 +140,13 @@ console online. The consoles then talk to each other directly: the game opens it
   connect directly.
 - **To turn it off:** add `net_online_lobby = false` to `mw3mp.toml` in `atmosphere/contents/01F2D6C0A9E50000/`.
 
+## Anonymous performance reports
+
+The installer asks whether you want to help make mw3nx faster by sending anonymous performance reports. If you say
+yes, the game sends one short line when each map or mission ends: fps, stutters, the map, clocks, dock or handheld
+mode, and the console model. It sends nothing personal and never sends during a match, so it does not slow the game
+down. It is off unless you say yes. [PRIVACY.md](PRIVACY.md) lists every field and how to turn it on or off.
+
 ## Reporting problems
 
 Open an [issue](https://github.com/dxmxlxtxxn/mw3nx/issues) saying what you did and what happened, and attach the
