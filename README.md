@@ -138,6 +138,13 @@ console online. The consoles then talk to each other directly: the game opens it
   your Switch by hand. Some mobile data connections and carrier NATs block direct connections between players.
 - **To turn it off:** add `net_online_lobby = false` to `mw3mp.toml` in `atmosphere/contents/01F2D6C0A9E50000/`.
 
+## Updates
+
+When a new version comes out, the installed game tells you before the game starts and offers to download its NSP to
+`sdmc:/mw3nx/`. Install it with DBI or Tinfoil, and run the new PC setup too if the release notes ask for it. The
+check is a single request to GitHub as the game starts. To turn it off, add `mw3nx_update_check = false` to
+`mw3mp.toml` and `mw3sp.toml`.
+
 ## Anonymous performance reports
 
 The installer asks whether you want to help make mw3nx faster by sending anonymous performance reports. If you say

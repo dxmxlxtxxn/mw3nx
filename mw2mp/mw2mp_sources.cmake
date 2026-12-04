@@ -6,6 +6,10 @@ set(MW2MP_SOURCES
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_user_name.cpp
     # Anonymous performance reports, opt in (PRIVACY.md)
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_perf_reports.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_https.cpp
+    # The new-version notice before the game starts, and the NSP download to the SD card
+    ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_update_check.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_update_screen.cpp
     # Campaign <-> Multiplayer in the installed program (XamLoaderLaunchTitle restarts into the other NRO)
     ${CMAKE_CURRENT_LIST_DIR}/src/mw2mp_launch.cpp
     # The installed program's first start: its SD card folder and the missing files screen

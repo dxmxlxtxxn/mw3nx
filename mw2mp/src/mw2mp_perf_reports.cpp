@@ -14,6 +14,7 @@
 // Its own file with switch.h only: switch.h's typedefs collide with rex's headers.
 
 #include "mw2mp_perf_reports.h"
+#include "mw2mp_https.h"
 
 #if defined(__SWITCH__)
 #include <switch.h>
@@ -270,78 +271,20 @@ std::string UrlEncode(const std::string& s) {
   return out;
 }
 
-bool g_ssl = false;
-
 // One HTTPS POST to the form. True when the server answered 2xx or 3xx.
 bool Post(const std::string& line) {
-  if (!g_ssl) {
-    if (R_FAILED(sslInitialize(1))) {
-      Log("[perf-reports] the ssl service is not available");
-      return false;
-    }
-    g_ssl = true;
-  }
-  addrinfo hints{}, *found = nullptr;
-  hints.ai_family = AF_INET;
-  hints.ai_socktype = SOCK_STREAM;
-  if (getaddrinfo(kHost, "443", &hints, &found) != 0 || !found) {
-    Log("[perf-reports] no address for %s (offline?)", kHost);
+  mw2mp::https::Reply reply;
+  const std::string body = std::string(kField) + "=" + UrlEncode(line);
+  if (!mw2mp::https::Request(kHost, "POST", kPath, "Content-Type: application/x-www-form-urlencoded\r\n", body,
+                             &reply, 256)) {
+    Log("[perf-reports] %s", reply.error.c_str());
     return false;
   }
-  const int fd = socket(AF_INET, SOCK_STREAM, 0);
-  bool ok = false;
-  if (fd >= 0) {
-    timeval tv{kNetTimeoutSeconds, 0};
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-    if (connect(fd, found->ai_addr, found->ai_addrlen) != 0) {
-      Log("[perf-reports] no connection to %s", kHost);
-      close(fd);
-    } else {
-      SslContext ctx{};
-      SslConnection conn{};
-      if (R_SUCCEEDED(sslCreateContext(&ctx, SslVersion_Auto))) {
-        if (R_SUCCEEDED(sslContextCreateConnection(&ctx, &conn))) {
-          // The socket now belongs to the ssl service (closed with the connection).
-          if (socketSslConnectionSetSocketDescriptor(&conn, fd) == -1 && errno != ENOENT) {
-            close(fd);
-          } else {
-            sslConnectionSetHostName(&conn, kHost, std::strlen(kHost));
-            sslConnectionSetIoMode(&conn, SslIoMode_Blocking);
-            const Result hs = sslConnectionDoHandshake(&conn, nullptr, nullptr, nullptr, 0);
-            if (R_FAILED(hs)) {
-              Log("[perf-reports] TLS handshake failed: 0x%x", hs);
-            } else {
-              const std::string body = std::string(kField) + "=" + UrlEncode(line);
-              char head[512];
-              std::snprintf(head, sizeof(head),
-                            "POST %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: mw3nx\r\n"
-                            "Content-Type: application/x-www-form-urlencoded\r\nContent-Length: %zu\r\n"
-                            "Connection: close\r\n\r\n",
-                            kPath, kHost, body.size());
-              const std::string request = head + body;
-              u32 written = 0;
-              if (R_SUCCEEDED(sslConnectionWrite(&conn, request.data(), request.size(), &written)) &&
-                  written == request.size()) {
-                char reply[64] = {};
-                u32 got = 0;
-                if (R_SUCCEEDED(sslConnectionRead(&conn, reply, sizeof(reply) - 1, &got)) && got >= 12) {
-                  ok = std::strncmp(reply, "HTTP/1.", 7) == 0 && (reply[9] == '2' || reply[9] == '3');
-                  if (!ok) {
-                    Log("[perf-reports] the form answered %.12s", reply);
-                  }
-                }
-              }
-            }
-          }
-          sslConnectionClose(&conn);
-        }
-        sslContextClose(&ctx);
-      }
-    }
+  if (reply.status < 200 || reply.status >= 400) {
+    Log("[perf-reports] the form answered %d", reply.status);
+    return false;
   }
-  freeaddrinfo(found);
-  return ok;
+  return true;
 }
 
 // Sends what waits, oldest first; stops at the first failure (the rest waits for the next level change).

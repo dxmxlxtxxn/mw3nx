@@ -19,6 +19,8 @@
 #include "mw2mp_launch.h"
 #include "mw2mp_user_name.h"
 #include "mw2mp_perf_reports.h"
+#include "mw2mp_update_check.h"
+#include "mw2mp_update_screen.h"
 #include "native/mw2mp_native_system.h"
 #include "native/render/mw2mp_native_precompile.h"
 #include "native/render/mw2mp_graphics_settings.h"
@@ -47,6 +49,9 @@ extern "C" void RexSwitchPerfSetReport(bool on);
 REXCVAR_DEFINE_BOOL(mw3nx_perf_reports, false, "MW2",
                     "Anonymous performance reports (fps, long frames, map, clocks; nothing personal), sent when a level "
                     "ends: see PRIVACY.md. Unset, the installer's answer (perf_reports.txt) decides");
+REXCVAR_DEFINE_BOOL(mw3nx_update_check, true, "MW2",
+                    "Installed program: look for a newer mw3nx release on GitHub as the game starts, and offer to "
+                    "download its NSP to the SD card before the game begins");
 REXCVAR_DEFINE_BOOL(mw2mp_profile_report, false, "MW2",
                     "Development: the 10 s CPU/thread profile report in logs/rex/rex_profile.log (stack sampling "
                     "still needs logs/rex/profile_stacks.flag)")
@@ -102,9 +107,7 @@ class Mw2mpApp : public rex::ReXApp {
 #if REX_PLATFORM_SWITCH
     // The runtime's NetDll_socket uses BSD sockets and nothing in it starts the service: without this every socket()
     // fails with ENOENT and MW2 stops at init ("WARNING: Couldn't allocate IP port"), even offline.
-    if (const uint32_t rc = socketInitialize(nullptr); rc != 0) {
-      REXLOG_ERROR("[switch] socketInitialize failed: {:#x}", rc);
-    }
+    StartSockets();
 #endif
   }
 
@@ -122,8 +125,30 @@ class Mw2mpApp : public rex::ReXApp {
 #endif
   }
 
+  // BSD sockets, once: from OnPostInitLogging for the update check (it runs before OnPreSetup), else OnPreSetup.
+  static void StartSockets() {
+#if REX_PLATFORM_SWITCH
+    static bool started = false;
+    if (started) {
+      return;
+    }
+    started = true;
+    if (const uint32_t rc = socketInitialize(nullptr); rc != 0) {
+      REXLOG_ERROR("[switch] socketInitialize failed: {:#x}", rc);
+    }
+#endif
+  }
+
   void OnPostInitLogging() override {
     mw2mp::settings::RequestBootClocks();
+#if REX_PLATFORM_SWITCH
+    // The new-version check: one request to GitHub on a lowest-priority thread, answered by the time the notice is
+    // due (OnFinalizePaths, before the game starts). Installed program only (an NRO has no version to compare).
+    if (mw2mp::IsInstalledProgram() && REXCVAR_GET(mw3nx_update_check)) {
+      StartSockets();
+      mw2mp::update::StartCheck();
+    }
+#endif
     mw2mp::ConfigureCores();
 #if REX_PLATFORM_SWITCH
     RexSwitchPerfSetReport(REXCVAR_GET(mw2mp_profile_report));
@@ -173,6 +198,12 @@ class Mw2mpApp : public rex::ReXApp {
     const auto folder = rex::filesystem::GetExecutableFolder();
     const auto missing = mw2mp::MissingFiles(folder);
     if (missing.empty()) {
+      // A newer release: the notice first (mw2mp_update_screen.h), then the game.
+      if (mw2mp::ShowUpdateNotice(imgui_drawer(), [this, defaults, resume] {
+            app_context().CallInUIThreadDeferred([defaults, resume] { resume(defaults); });
+          })) {
+        return std::nullopt;
+      }
       return defaults;
     }
     REXLOG_WARN("[setup] {} file(s) missing, first {}; showing the setup screen", missing.size(), missing.front());

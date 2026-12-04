@@ -56,3 +56,12 @@ exactly what is sent.
   `mw3sp.toml`.
 
 The code is in [`mw2mp/src/mw2mp_perf_reports.cpp`](mw2mp/src/mw2mp_perf_reports.cpp).
+
+# The new-version check
+
+When the installed game starts, it asks GitHub once for the newest mw3nx release
+(`api.github.com/repos/dxmxlxtxxn/mw3nx/releases/latest`). It sends nothing about you; GitHub sees the request as
+it would from a browser. If a newer version exists, a screen before the game offers to download its NSP to
+`sdmc:/mw3nx/`. It never installs anything, and never runs once the game has started.
+
+To turn it off, add `mw3nx_update_check = false` to `mw3mp.toml` and `mw3sp.toml`.
