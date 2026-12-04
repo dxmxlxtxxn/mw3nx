@@ -106,6 +106,18 @@ class Mw2mpApp : public rex::ReXApp {
 
   // mw2nx: the handheld GPU profile (mw2mp_switch_gpu_mhz) and the overlay FPS block, once the toml is read. Nothing
   // called it: the GPU stayed at homebrew's 307.2 MHz.
+  // MW3 multiplayer: online play is on unless the toml says otherwise. The global lobby (net_online_lobby) lists every
+  // console online in the System Link menu, and its two traces keep what a player's report needs about the connection.
+  void OnConfigLoaded() override {
+#if defined(MW3_GAME) && !defined(MW3_CAMPAIGN)
+    for (const char* name : {"net_online_lobby", "net_online_trace", "net_system_link_trace"}) {
+      if (rex::cvar::GetFlagSource(name) == rex::cvar::Source::kDefault) {
+        rex::cvar::SetFlagByName(name, "true");
+      }
+    }
+#endif
+  }
+
   void OnPostInitLogging() override {
     mw2mp::settings::RequestBootClocks();
     mw2mp::ConfigureCores();
