@@ -136,8 +136,6 @@ console online. The consoles then talk to each other directly: the game opens it
   consoles, Xenia or other ports.
 - **If you cannot join or nobody sees your game:** turn on UPnP in your router, or forward UDP ports 31000-31002 to
   your Switch by hand. Some mobile data connections and carrier NATs block direct connections between players.
-- **Privacy:** as on the Xbox 360, the players of a game see each other's public IP address: that is how consoles
-  connect directly.
 - **To turn it off:** add `net_online_lobby = false` to `mw3mp.toml` in `atmosphere/contents/01F2D6C0A9E50000/`.
 
 ## Anonymous performance reports
