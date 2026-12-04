@@ -730,6 +730,10 @@ std::vector<std::pair<uint32_t, uint16_t>> InternetCopies(uint16_t guest_port) {
   if (target && std::none_of(copies.begin(), copies.end(), [&](const auto& c) { return c.first == target; })) {
     copies.push_back({target, InternetHostPort(target, guest_port)});
   }
+  // The global lobby: every console posted there, so a System Link search reaches the hosts of the whole lobby.
+  for (const auto& c : online::relay::LobbyCopies(guest_port)) {
+    if (std::none_of(copies.begin(), copies.end(), [&](const auto& k) { return k == c; })) copies.push_back(c);
+  }
   return copies;
 }
 

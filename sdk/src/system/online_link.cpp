@@ -30,6 +30,10 @@
 REXCVAR_DEFINE_BOOL(net_online_trace, false, "Kernel",
                     "Online play: log every step of the router set-up (UPnP) and the address check (STUN) in detail, "
                     "and the internet packets the System Link layer forwards");
+REXCVAR_DEFINE_BOOL(net_online_lobby, false, "Kernel",
+                    "Online play: join the global lobby when the title starts its network, so its System Link menu "
+                    "lists the games of every console online (public MQTT brokers, net_online_brokers) and joins them "
+                    "over the internet");
 REXCVAR_DEFINE_BOOL(net_online_upnp, true, "Kernel",
                     "Online play: ask the router (UPnP) to forward the System Link ports to this console");
 REXCVAR_DEFINE_INT32(net_online_lease_s, 3600, "Kernel",
@@ -666,6 +670,15 @@ void Upnp(Report& report) {
   }
 }
 
+const char* RoleName(Role role) {
+  switch (role) {
+    case Role::kHost: return "host";
+    case Role::kJoin: return "join";
+    case Role::kLobby: return "the lobby";
+    default: return "nothing";
+  }
+}
+
 void Prepare(uint64_t job, Role role, uint32_t target) {
   Report report;
   report.state = State::kPreparing;
@@ -684,7 +697,7 @@ void Prepare(uint64_t job, Role role, uint32_t target) {
     return;
   }
   report.lan_ip = lan;
-  REXSYS_INFO("[online] preparing to {}{}; this console is {} on the LAN", role == Role::kHost ? "host" : "join",
+  REXSYS_INFO("[online] preparing to {}{}; this console is {} on the LAN", RoleName(role),
               role == Role::kJoin ? " " + Ip(target) : std::string(), Ip(lan));
   Publish(report);
 
@@ -744,12 +757,16 @@ void Prepare(uint64_t job, Role role, uint32_t target) {
     // UPnP may have said yes and still not forward (some routers do), and a joiner's carrier NAT cannot be asked at
     // all: the relay and hole punching run in every case. Started under the lock, after the job check, so a Post that
     // comes now stops it again (Post stops the relay after moving the job on).
-    relay::Start(role == Role::kHost, role == Role::kHost ? address : target, address);
+    if (role == Role::kLobby) {
+      relay::StartLobby(address);
+    } else {
+      relay::Start(role == Role::kHost, role == Role::kHost ? address : target, address);
+    }
   }
   if (!g_worker.mapped.empty() && g_worker.lease > 0) {
     g_worker.renew_at = Clock::now() + std::chrono::seconds(g_worker.lease / 2);
   }
-  REXSYS_INFO("[online] ready to {}: this console's online address is {}{}", role == Role::kHost ? "host" : "join",
+  REXSYS_INFO("[online] ready to {}: this console's online address is {}{}", RoleName(role),
               Ip(address), role == Role::kJoin ? ", the host is " + Ip(target) : std::string());
   Publish(report);
 }
@@ -837,7 +854,7 @@ void Post(Ask ask, Role role, uint32_t target) {
 }  // namespace
 
 void Start(Role role, uint32_t target_ip) {
-  REXSYS_INFO("[online] {} asked for{}", role == Role::kHost ? "hosting" : "joining",
+  REXSYS_INFO("[online] {} asked for{}", RoleName(role),
               role == Role::kJoin ? " " + Ip(target_ip) : std::string());
   Post(Ask::kStart, role, target_ip);
 }

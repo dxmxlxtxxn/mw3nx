@@ -55,6 +55,13 @@ constexpr auto kPunchFor = std::chrono::seconds(10);
 constexpr auto kJoinPostEvery = std::chrono::seconds(2);
 constexpr auto kJoinPostFor = std::chrono::minutes(3);
 constexpr auto kStunRefresh = std::chrono::seconds(30);
+// The lobby: one shared topic root for every console of this game and lobby version. A console posts again every
+// kLobbyRefresh (retained, so newcomers get it at once) and is forgotten kLobbyForget after its last post; a console
+// that leaves clears its post, and its MQTT will clears it when it vanishes.
+constexpr std::string_view kLobbyName = "mw3nx mp lobby|1";
+constexpr auto kLobbyRefresh = std::chrono::seconds(60);
+constexpr auto kLobbyForget = std::chrono::seconds(150);
+constexpr size_t kLobbyMaxPeers = 32;
 
 bool Trace() { return REXCVAR_GET(net_online_trace); }
 
@@ -167,6 +174,7 @@ struct Broker {
   bool posted = false;     // this console's endpoints went out on it (for the menu)
   int found = 0;           // consoles first found through it (for the menu)
   uint16_t next_id = 1;
+  Clock::time_point refresh_at{};  // the lobby: when this console's post goes out again
 };
 
 struct Peer {
@@ -177,11 +185,14 @@ struct Peer {
   Clock::time_point punch_until{}, next_punch{};
   int punches = 0;
   bool heard = false;
+  Clock::time_point seen{};  // the lobby: its last post
 };
 
 struct Session {
   bool active = false;
   bool host = false;
+  bool lobby = false;
+  std::string lobby_root, own_topic;  // the lobby: the shared root, and this console's topic under it
   uint32_t code_ip = 0, public_ip = 0;
   std::string code;  // plain form
   std::string host_topic, join_topic, client_id;
@@ -209,7 +220,7 @@ struct Control {
   bool quit = false;
   bool abandon = false;  // static destruction: end without talking to the brokers
   uint64_t job = 0;
-  bool want = false, host = false;
+  bool want = false, host = false, lobby = false;
   uint32_t code_ip = 0, public_ip = 0;
   Status status;
   ~Control() {
@@ -226,6 +237,14 @@ Control g_control;
 std::atomic<uint64_t> g_version{0};
 // This console's session once a broker has taken it (TagSession); 0 otherwise.
 std::atomic<uint64_t> g_tag_session{0};
+// The lobby's consoles as the socket layer wants them (LobbyCopies): guest port, public address, port.
+struct LobbyCopy {
+  uint16_t guest_port;
+  uint32_t ip;
+  uint16_t port;
+};
+std::mutex g_lobby_mutex;
+std::vector<LobbyCopy> g_lobby_copies;
 
 std::vector<Broker> ConfiguredBrokers() {
   std::vector<Broker> brokers;
@@ -333,7 +352,7 @@ uint64_t Signature(const wire::Message& m) {
 // port.
 wire::Message OwnMessage() {
   wire::Message m;
-  m.role = g_session.host ? wire::kHost : wire::kJoiner;
+  m.role = g_session.host || g_session.lobby ? wire::kHost : wire::kJoiner;
   m.session = g_session.session;
   m.public_ip = g_session.public_ip;
   m.count = kPorts;
@@ -378,8 +397,9 @@ std::string EndpointsText(const wire::Message& m) {
 
 void PublishOwn(Broker& b, const wire::Message& m, bool retain) {
   const auto payload = wire::Encode(m, g_session.code, Rng()());
-  Queue(b, mqtt::Publish(g_session.host ? g_session.host_topic : g_session.join_topic, payload.data(), payload.size(),
-                         retain));
+  const std::string& topic =
+      g_session.lobby ? g_session.own_topic : (g_session.host ? g_session.host_topic : g_session.join_topic);
+  Queue(b, mqtt::Publish(topic, payload.data(), payload.size(), retain));
   b.posted = true;
   if (Trace()) {
     REXSYS_INFO("[online] relay: posted this console's endpoints on {} ({})", b.name, EndpointsText(m));
@@ -419,11 +439,32 @@ wire::Message PeerMessage(const Peer& p) {
   return m;
 }
 
+void RebuildLobbyCopies() {
+  std::vector<LobbyCopy> copies;
+  for (const auto& p : g_session.peers) {
+    for (int i = 0; i < p.count; ++i) {
+      const auto& e = p.endpoints[size_t(i)];
+      if (e.local_port && e.ip && e.port) copies.push_back({system_link::GuestPort(e.local_port), e.ip, e.port});
+    }
+  }
+  std::lock_guard lock(g_lobby_mutex);
+  g_lobby_copies = std::move(copies);
+}
+
 void Found(const wire::Message& m, const std::string& broker) {
   if (m.session == g_session.session) return;  // this console's own
-  if (g_session.host != (m.role == wire::kJoiner)) return;
+  if (!g_session.lobby && g_session.host != (m.role == wire::kJoiner)) return;
   Peer* peer = nullptr;
-  if (!g_session.host && !g_session.peers.empty()) {
+  if (g_session.lobby) {
+    for (auto& p : g_session.peers) {
+      if (p.session == m.session) peer = &p;
+    }
+    if (!peer) {
+      if (g_session.peers.size() >= kLobbyMaxPeers) return;
+      g_session.peers.push_back({});
+      peer = &g_session.peers.back();
+    }
+  } else if (!g_session.host && !g_session.peers.empty()) {
     peer = &g_session.peers.front();  // a joiner has one peer, the host (first the guess from the code)
   } else {
     for (auto& p : g_session.peers) {
@@ -440,11 +481,14 @@ void Found(const wire::Message& m, const std::string& broker) {
   peer->ip = m.public_ip;
   peer->count = m.count;
   peer->endpoints = m.endpoints;
+  peer->seen = Clock::now();
+  if (g_session.lobby && changed) RebuildLobbyCopies();
   if (changed) {
     for (auto& b : g_session.brokers) {
       if (b.name == broker) ++b.found;
     }
-    REXSYS_INFO("[online] relay: {} {} found through broker {}: {}", g_session.host ? "player" : "host", Ip(m.public_ip),
+    REXSYS_INFO("[online] relay: {} {} found through broker {}: {}",
+                g_session.lobby ? "console" : (g_session.host ? "player" : "host"), Ip(m.public_ip),
                 broker, EndpointsText(m));
   } else if (Trace()) {
     REXSYS_INFO("[online] relay: {} {} posted again on {}", g_session.host ? "player" : "host", Ip(m.public_ip), broker);
@@ -458,8 +502,23 @@ void OnPublish(const mqtt::Parsed& packet, const Broker& b) {
   const uint8_t* payload = nullptr;
   size_t size = 0;
   if (!mqtt::ReadPublish(packet, topic, payload, size)) return;
-  const std::string_view want = g_session.host ? g_session.join_topic : g_session.host_topic;
-  if (topic != want) return;
+  if (g_session.lobby) {
+    const std::string prefix = g_session.lobby_root + "/";
+    if (topic.size() <= prefix.size() || topic.substr(0, prefix.size()) != prefix) return;
+    if (size == 0) {  // a console left the lobby (or its will fired)
+      const std::string_view id = topic.substr(prefix.size());
+      const auto before = g_session.peers.size();
+      std::erase_if(g_session.peers, [&](const Peer& p) { return wire::Hex64(p.session) == id; });
+      if (g_session.peers.size() != before) {
+        RebuildLobbyCopies();
+        REXSYS_INFO("[online] lobby: a console left ({} in the lobby)", g_session.peers.size());
+      }
+      return;
+    }
+  } else {
+    const std::string_view want = g_session.host ? g_session.join_topic : g_session.host_topic;
+    if (topic != want) return;
+  }
   if (size == 0) {
     if (Trace()) REXSYS_INFO("[online] relay: the host's post on {} is cleared", b.name);
     return;
@@ -515,7 +574,9 @@ void Receive(Broker& b) {
       REXSYS_INFO("[online] relay: broker {} ({}) connected{}", b.name, Ip(b.ip), b.ever_up ? " again" : "");
       b.ever_up = true;
       g_tag_session.store(g_session.session, std::memory_order_relaxed);
-      Queue(b, mqtt::Subscribe(b.next_id++, g_session.host ? g_session.join_topic : g_session.host_topic));
+      Queue(b, mqtt::Subscribe(b.next_id++, g_session.lobby  ? g_session.lobby_root + "/+"
+                                            : g_session.host ? g_session.join_topic
+                                                             : g_session.host_topic));
     } else if (packet.type == mqtt::kPublish) {
       OnPublish(packet, b);
     }
@@ -546,7 +607,9 @@ void TickBroker(Broker& b, const wire::Message& own, uint64_t signature) {
       b.deadline = now + std::chrono::seconds(6);
       b.last_rx = now;
       Queue(b, mqtt::Connect(g_session.client_id, kKeepAliveS,
-                             g_session.host ? std::string_view(g_session.host_topic) : std::string_view()));
+                             g_session.lobby  ? std::string_view(g_session.own_topic)
+                             : g_session.host ? std::string_view(g_session.host_topic)
+                                              : std::string_view()));
       break;
     }
     case Broker::State::kHandshake:
@@ -560,9 +623,11 @@ void TickBroker(Broker& b, const wire::Message& own, uint64_t signature) {
     return;
   }
   if (b.state != Broker::State::kUp) return;
-  if (g_session.host && g_session.endpoints_ready && b.published != signature) {
+  if ((g_session.host || g_session.lobby) && g_session.endpoints_ready &&
+      (b.published != signature || (g_session.lobby && now >= b.refresh_at))) {
     PublishOwn(b, own, true);
     b.published = signature;
+    b.refresh_at = now + kLobbyRefresh;
   }
   if (now - b.last_rx > std::chrono::seconds(kKeepAliveS + 15)) {
     Drop(b, "silent for " + std::to_string(kKeepAliveS + 15) + " s", true);
@@ -692,6 +757,15 @@ void TickStun() {
 
 void TickPeers() {
   const auto now = Clock::now();
+  if (g_session.lobby) {
+    const auto before = g_session.peers.size();
+    std::erase_if(g_session.peers, [&](const Peer& p) { return now - p.seen > kLobbyForget; });
+    if (g_session.peers.size() != before) {
+      RebuildLobbyCopies();
+      REXSYS_INFO("[online] lobby: {} console(s) silent for {} s forgotten ({} in the lobby)",
+                  before - g_session.peers.size(), kLobbyForget.count(), g_session.peers.size());
+    }
+  }
   for (auto& p : g_session.peers) {
     if (!p.heard && p.ip) {
       uint16_t guest = 0, from = 0;
@@ -701,7 +775,8 @@ void TickPeers() {
       }
       if (p.heard) {
         REXSYS_INFO("[online] relay: first datagram from {} ({}:{}, title port {}) after {} punch(es)",
-                    g_session.host ? "the player" : "the host", Ip(p.ip), from, guest, p.punches);
+                    g_session.lobby ? "a console in the lobby" : (g_session.host ? "the player" : "the host"),
+                    Ip(p.ip), from, guest, p.punches);
       }
     }
     if (now >= p.punch_until || now < p.next_punch) continue;
@@ -730,17 +805,24 @@ void TickPeers() {
 
 // ---- Session start and end --------------------------------------------------------------------------------------
 
-void Begin(bool host, uint32_t code_ip, uint32_t public_ip) {
+void Begin(bool host, uint32_t code_ip, uint32_t public_ip, bool lobby) {
   g_tag_session.store(0, std::memory_order_relaxed);
   g_session = {};
   g_session.active = true;
-  g_session.host = host;
+  g_session.host = host && !lobby;
+  g_session.lobby = lobby;
   g_session.code_ip = code_ip;
   g_session.public_ip = public_ip;
-  g_session.code = join_code::Plain(code_ip);
-  g_session.host_topic = wire::HostTopic(g_session.code);
-  g_session.join_topic = wire::JoinTopic(g_session.code);
   g_session.session = Rng()() | 1;
+  if (lobby) {
+    g_session.code = std::string(kLobbyName);
+    g_session.lobby_root = wire::Topic(g_session.code);
+    g_session.own_topic = g_session.lobby_root + "/" + wire::Hex64(g_session.session);
+  } else {
+    g_session.code = join_code::Plain(code_ip);
+    g_session.host_topic = wire::HostTopic(g_session.code);
+    g_session.join_topic = wire::JoinTopic(g_session.code);
+  }
   g_session.client_id = "bzn" + wire::Hex64(Rng()());
   g_session.started = Clock::now();
   g_session.stun_ready_at = g_session.started + std::chrono::seconds(3);
@@ -756,9 +838,18 @@ void Begin(bool host, uint32_t code_ip, uint32_t public_ip) {
   bool bound = false;
   g_session.side = system_link::OpenSideSocket(system_link::HostPort(kGuestPorts[kPorts - 1]), &bound);
   g_session.brokers = ConfiguredBrokers();
-  REXSYS_INFO("[online] relay: {} {} through {} broker(s) on topic {}", host ? "hosting" : "joining",
-              join_code::Make(code_ip), g_session.brokers.size(), wire::Topic(g_session.code));
-  if (!host) {
+  {
+    std::lock_guard lock(g_lobby_mutex);
+    g_lobby_copies.clear();
+  }
+  if (lobby) {
+    REXSYS_INFO("[online] lobby: joining through {} broker(s) on topic {}", g_session.brokers.size(),
+                g_session.lobby_root);
+  } else {
+    REXSYS_INFO("[online] relay: {} {} through {} broker(s) on topic {}", host ? "hosting" : "joining",
+                join_code::Make(code_ip), g_session.brokers.size(), wire::Topic(g_session.code));
+  }
+  if (!host && !lobby) {
     // Until the host's post arrives: its public address and the same ports, so the knocks start at once.
     Peer guess;
     guess.ip = code_ip;
@@ -780,6 +871,7 @@ void End(bool talk) {
   for (auto& b : g_session.brokers) {
     if (b.state == Broker::State::kUp && talk) {
       if (g_session.host) Queue(b, mqtt::Publish(g_session.host_topic, nullptr, 0, true));  // clears the retained post
+      if (g_session.lobby) Queue(b, mqtt::Publish(g_session.own_topic, nullptr, 0, true));
       Queue(b, mqtt::Disconnect());
       Flush(b);
     }
@@ -795,6 +887,8 @@ void End(bool talk) {
   }
   g_tag_session.store(0, std::memory_order_relaxed);
   g_session = {};
+  std::lock_guard lock(g_lobby_mutex);
+  g_lobby_copies.clear();
 }
 
 Status Measure() {
@@ -853,7 +947,7 @@ Ms Tick() {
   }
   for (auto& b : g_session.brokers) TickBroker(b, own, signature);
   const auto now = Clock::now();
-  if (!g_session.host && !g_session.join_done) {
+  if (!g_session.host && !g_session.lobby && !g_session.join_done) {
     bool heard = false;
     for (const auto& p : g_session.peers) heard |= p.heard;
     if (heard || now - g_session.started > kJoinPostFor) {
@@ -871,7 +965,7 @@ Ms Tick() {
   }
   TickPeers();
   Report();
-  bool busy = !g_session.endpoints_ready || (!g_session.host && !g_session.join_done);
+  bool busy = !g_session.endpoints_ready || (!g_session.host && !g_session.lobby && !g_session.join_done);
   for (const auto& b : g_session.brokers) {
     busy |= b.state == Broker::State::kConnecting || b.state == Broker::State::kHandshake || !b.out.empty();
   }
@@ -894,11 +988,11 @@ void Main() {
     if (g_control.quit) break;
     if (g_control.job != done) {
       done = g_control.job;
-      const bool want = g_control.want, host = g_control.host;
+      const bool want = g_control.want, host = g_control.host, lobby = g_control.lobby;
       const uint32_t code_ip = g_control.code_ip, public_ip = g_control.public_ip;
       lock.unlock();
       End(true);
-      if (want) Begin(host, code_ip, public_ip);
+      if (want) Begin(host, code_ip, public_ip, lobby);
       Report();
       lock.lock();
       continue;
@@ -927,7 +1021,7 @@ void Main() {
 #endif
 }
 
-void Post(bool want, bool host, uint32_t code_ip, uint32_t public_ip) {
+void Post(bool want, bool host, uint32_t code_ip, uint32_t public_ip, bool lobby = false) {
   {
     std::lock_guard lock(g_control.mutex);
     if (g_control.quit) return;
@@ -935,6 +1029,7 @@ void Post(bool want, bool host, uint32_t code_ip, uint32_t public_ip) {
     ++g_control.job;
     g_control.want = want;
     g_control.host = host;
+    g_control.lobby = lobby;
     g_control.code_ip = code_ip;
     g_control.public_ip = public_ip;
     if (!g_control.thread.joinable()) g_control.thread = std::thread(Main);
@@ -950,6 +1045,23 @@ void Start(bool host, uint32_t code_ip, uint32_t public_ip) {
     return;
   }
   Post(true, host, code_ip, public_ip);
+}
+
+void StartLobby(uint32_t public_ip) {
+  if (!REXCVAR_GET(net_online_punch) || REXCVAR_GET(net_online_brokers).empty()) {
+    REXSYS_INFO("[online] lobby: off (net_online_punch, net_online_brokers)");
+    return;
+  }
+  Post(true, false, 0, public_ip, true);
+}
+
+std::vector<std::pair<uint32_t, uint16_t>> LobbyCopies(uint16_t guest_port) {
+  std::vector<std::pair<uint32_t, uint16_t>> out;
+  std::lock_guard lock(g_lobby_mutex);
+  for (const auto& c : g_lobby_copies) {
+    if (c.guest_port == guest_port) out.push_back({c.ip, c.port});
+  }
+  return out;
 }
 
 void Stop() { Post(false, false, 0, 0); }

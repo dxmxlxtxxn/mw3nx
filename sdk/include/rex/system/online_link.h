@@ -23,7 +23,7 @@
 
 namespace rex::system::online {
 
-enum class Role { kNone, kHost, kJoin };
+enum class Role { kNone, kHost, kJoin, kLobby };  // kLobby: the global lobby (online_relay.h, StartLobby)
 enum class State { kIdle, kPreparing, kReady, kFailed };
 enum class Failure {
   kNone,

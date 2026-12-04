@@ -51,6 +51,7 @@
 #endif
 
 REXCVAR_DECLARE(bool, net_online_trace);
+REXCVAR_DECLARE(bool, net_online_lobby);
 
 namespace rex {
 namespace kernel {
@@ -206,6 +207,12 @@ u32 NetDll_XNetStartup_entry(u32 caller, ppc_ptr_t<XNetStartupParams> params) {
     xam->set_xnet(xnet);
   }
   */
+
+  // net_online_lobby: online play from the start, once per run (the title may start XNet more than once).
+  static std::atomic<bool> lobby_started{false};
+  if (REXCVAR_GET(net_online_lobby) && !lobby_started.exchange(true)) {
+    rex::system::online::Start(rex::system::online::Role::kLobby, 0);
+  }
 
   return 0;
 }

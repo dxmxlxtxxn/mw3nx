@@ -29,6 +29,8 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace rex::system::online {
 
@@ -65,6 +67,12 @@ struct Status {
 // Starts the relay for hosting (code_ip is this console's public address) or joining the host at code_ip. Replaces a
 // running session.
 void Start(bool host, uint32_t code_ip, uint32_t public_ip);
+// Joins the global lobby instead of a join code: every console in it posts its endpoints on a topic of its own under
+// one shared root and reads everyone else's, so a System Link search reaches every console online (LobbyCopies) and a
+// host's answer comes back through the NATs the punches opened. public_ip is this console's public address.
+void StartLobby(uint32_t public_ip);
+// While in the lobby: every known console's endpoint for the title's guest_port (any thread), for a broadcast's copies.
+std::vector<std::pair<uint32_t, uint16_t>> LobbyCopies(uint16_t guest_port);
 // Ends the session in the background: a host's retained message is cleared, the brokers are left.
 void Stop();
 // At exit.
