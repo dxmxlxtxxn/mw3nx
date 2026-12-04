@@ -9,7 +9,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Nintendo%20Switch-E60012?style=for-the-badge&logo=nintendoswitch&logoColor=white" alt="Nintendo Switch">
-  <img src="https://img.shields.io/badge/status-v0.1.3-green?style=for-the-badge" alt="Status: v0.1.3">
+  <img src="https://img.shields.io/badge/status-v0.2.0-green?style=for-the-badge" alt="Status: v0.2.0">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge" alt="License: GPL-3.0"></a>
 </p>
 
@@ -25,10 +25,11 @@
 </p>
 
 > [!NOTE]
-> **Latest release: [v0.1.3](https://github.com/dxmxlxtxxn/mw3nx/releases/latest)**, which fixes the freeze in
-> multiplayer and the campaign. The campaign, Special Ops and multiplayer run on real hardware from a single installed
-> NSP. It is an early release: expect bugs, and report them with your logs
-> (see [Reporting problems](#reporting-problems)).
+> **v0.2.0: online multiplayer over the internet.** Open System Link and the list shows the games of every
+> Switch online, wherever they are. No servers to run, no codes, nothing to set up: see
+> [Playing online](#playing-online). The campaign, Special Ops and multiplayer run on real hardware from a single
+> installed [NSP](https://github.com/dxmxlxtxxn/mw3nx/releases/latest). It is an early release: expect bugs, and report
+> them with your logs (see [Reporting problems](#reporting-problems)).
 
 > [!IMPORTANT]
 > **This repository does not and never will contain game data.** You need your own original copy of Modern Warfare 3
@@ -36,7 +37,7 @@
 
 ## Contents
 
-[See it running](#see-it-running) · [What it is](#what-it-is) · [Status](#status) · [Installing](#installing) · [How it works](#how-it-works) ·
+[See it running](#see-it-running) · [What it is](#what-it-is) · [Status](#status) · [Installing](#installing) · [Playing online](#playing-online) · [How it works](#how-it-works) ·
 [Building from source](#building-from-source) · [Credits](#credits) · [License](#license)
 
 ## What it is
@@ -61,6 +62,7 @@ packaging are reused; what changes are the addresses and the details specific to
 | Shader libraries from MW3's fastfiles | ✅ Multiplayer and campaign |
 | Multiplayer on a real Switch | ✅ 55-60 fps in a full match with bots (PGO + LTO + native culling) |
 | Multiplayer bots (Bot Warfare, D-pad menu) | ✅ Working |
+| Online multiplayer over the internet (System Link, Switch to Switch) | ✅ Working, on by default |
 | Campaign and Special Ops (`mw3sp`) | ✅ Playable: cutscenes at 60 fps, missions at 45-60 fps (PGO + LTO), saves and achievements |
 | Single NSP with campaign + multiplayer, 4 cores | ✅ Working: switching modes from the game's menus |
 | PC installer (multiplayer and campaign shaders, bots) | ✅ Windows and Linux |
@@ -116,7 +118,29 @@ The standalone `.nro` files (`mw3mp.nro`, `mw3sp.nro`) are only used during deve
 - The first time you load each map its shaders are compiled and there may be stutters; after that the map loads with
   its cache ready.
 
-### Reporting problems
+## Playing online
+
+Online play is **on by default** in the multiplayer: there is nothing to install or configure.
+
+1. Start the multiplayer and wait about 20 seconds in the main menu while the console joins the online lobby.
+2. **To host:** open **System Link**, create a game and wait in its lobby.
+3. **To join:** open **System Link**. The games of every Switch online appear in the list, next to the ones on your own
+   network. Pick one and join. A game can take up to a minute to appear: leave the menu and open it again.
+
+How it works: each console posts where the internet can reach it on public MQTT brokers (free message servers that
+already exist; the project runs no server), reads everyone else's posts, and sends its System Link searches to every
+console online. The consoles then talk to each other directly: the game opens its ports on your router by itself
+(UPnP) and opens a path through the routers on both sides (UDP hole punching).
+
+- **Who you can play with:** other Switches running mw3nx, on the same version. Not Xbox Live, real Xbox 360
+  consoles, Xenia or other ports.
+- **If you cannot join or nobody sees your game:** turn on UPnP in your router, or forward UDP ports 31000-31002 to
+  your Switch by hand. Some mobile data connections and carrier NATs block direct connections between players.
+- **Privacy:** as on the Xbox 360, the players of a game see each other's public IP address: that is how consoles
+  connect directly.
+- **To turn it off:** add `net_online_lobby = false` to `mw3mp.toml` in `atmosphere/contents/01F2D6C0A9E50000/`.
+
+## Reporting problems
 
 Open an [issue](https://github.com/dxmxlxtxxn/mw3nx/issues) saying what you did and what happened, and attach the
 `logs` folder from `atmosphere/contents/01F2D6C0A9E50000/`. If the game crashed, also attach the newest file in
