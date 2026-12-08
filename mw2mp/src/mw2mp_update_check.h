@@ -28,6 +28,13 @@ bool ShouldShow(const std::string& version);
 // `forever`: never again for this version.
 void MarkShown(const std::string& version, bool forever);
 
+// Buttons pressed since the last call (kButtonA/B/X), read straight from HID: before the game starts nothing has
+// configured the controllers yet, so the SDK's menu input sees no buttons there.
+inline constexpr uint32_t kButtonA = 1u << 0;
+inline constexpr uint32_t kButtonB = 1u << 1;
+inline constexpr uint32_t kButtonX = 1u << 2;
+uint32_t ButtonsPressed();
+
 enum class DownloadState { kIdle, kRunning, kDone, kFailed };
 struct Progress {
   DownloadState state = DownloadState::kIdle;

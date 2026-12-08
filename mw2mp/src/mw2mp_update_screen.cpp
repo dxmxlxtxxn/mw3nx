@@ -29,10 +29,11 @@ class UpdateScreen final : public rex::ui::ImGuiDialog {
  protected:
   void OnDraw(ImGuiIO& io) override {
     const auto progress = mw2mp::update::DownloadProgress();
-    // Physical buttons (switch_imgui_input.h): A is FaceRight, B FaceDown, X FaceUp.
-    const bool a = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
-    const bool b = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false);
-    const bool x = ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false);
+    // Read from HID directly (mw2mp_update_check.h): the SDK's menu input sees no controller before the game starts.
+    const uint32_t pressed = mw2mp::update::ButtonsPressed();
+    const bool a = pressed & mw2mp::update::kButtonA;
+    const bool b = pressed & mw2mp::update::kButtonB;
+    const bool x = pressed & mw2mp::update::kButtonX;
     switch (progress.state) {
       case DownloadState::kIdle:
         if (a && !info_.nsp_url.empty()) {

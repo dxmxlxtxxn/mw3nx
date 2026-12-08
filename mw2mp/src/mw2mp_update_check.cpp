@@ -34,6 +34,7 @@ namespace mw2mp::update {
 
 void StartCheck() {}
 bool WaitResult(int, Info*) { return false; }
+uint32_t ButtonsPressed() { return 0; }
 bool ShouldShow(const std::string&) { return false; }
 void MarkShown(const std::string&, bool) {}
 void StartDownload(const Info&) {}
@@ -261,6 +262,25 @@ void StartDownload(const Info& info) {
     g_progress.state = DownloadState::kFailed;
     g_progress.error = "no thread for the download";
   }
+}
+
+uint32_t ButtonsPressed() {
+  static bool ready = false;
+  static PadState pad{};
+  if (!ready) {
+    ready = true;
+    hidInitialize();
+    // The game's input driver configures this later too; until then no controller reports anything.
+    padConfigureInput(8, HidNpadStyleSet_NpadStandard);
+    padInitializeAny(&pad);
+  }
+  padUpdate(&pad);
+  const u64 down = padGetButtonsDown(&pad);
+  uint32_t out = 0;
+  if (down & HidNpadButton_A) out |= kButtonA;
+  if (down & HidNpadButton_B) out |= kButtonB;
+  if (down & HidNpadButton_X) out |= kButtonX;
+  return out;
 }
 
 Progress DownloadProgress() {
