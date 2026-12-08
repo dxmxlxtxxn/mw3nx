@@ -73,6 +73,8 @@ void Start(bool host, uint32_t code_ip, uint32_t public_ip);
 void StartLobby(uint32_t public_ip);
 // While in the lobby: every known console's endpoint for the title's guest_port (any thread), for a broadcast's copies.
 std::vector<std::pair<uint32_t, uint16_t>> LobbyCopies(uint16_t guest_port);
+// Other consoles in the global lobby right now, or -1 while the lobby is not running (the online counter).
+int LobbyConsoles();
 // Ends the session in the background: a host's retained message is cleared, the brokers are left.
 void Stop();
 // At exit.

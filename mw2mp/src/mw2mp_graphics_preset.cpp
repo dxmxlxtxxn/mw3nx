@@ -536,6 +536,33 @@ uint32_t TextureMipsMinus() {
   return kMipsMinus[g_applied.load(std::memory_order_relaxed)];
 }
 
+int InGame() {
+#ifdef MW2_DVAR_POOL
+  // "cl_ingame", a bool dvar (its current value's first byte, +MW2_DVAR_CURRENT): set while a match runs.
+  static thread_local uint32_t dvar = 0, scanned = 0;
+  const uint8_t* const base = rex::system::kernel_memory()->virtual_membase();
+  if (!dvar) {
+    const uint32_t count = rex::memory::load_and_swap<uint32_t>(base + MW2_DVAR_COUNT);
+    if (count == scanned || count > 4096) {
+      return -1;
+    }
+    scanned = count;
+    for (uint32_t i = 0; i < count && !dvar; ++i) {
+      const uint32_t d = MW2_DVAR_POOL + i * MW2_DVAR_STRIDE;
+      if (SameName(base, rex::memory::load_and_swap<uint32_t>(base + d), "cl_ingame")) {
+        dvar = d;
+      }
+    }
+    if (!dvar) {
+      return -1;
+    }
+  }
+  return base[dvar + MW2_DVAR_CURRENT] ? 1 : 0;
+#else
+  return -1;
+#endif
+}
+
 std::string MapName() {
 #ifdef MW2_DVAR_POOL
   // "mapname", a string dvar: its current value (+12) points at the name. Set when the server spawns a level.

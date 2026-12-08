@@ -21,6 +21,7 @@
 #include "mw2mp_perf_reports.h"
 #include "mw2mp_update_check.h"
 #include "mw2mp_update_screen.h"
+#include "mw2mp_online_counter.h"
 #include "native/mw2mp_native_system.h"
 #include "native/render/mw2mp_native_precompile.h"
 #include "native/render/mw2mp_graphics_settings.h"
@@ -236,6 +237,14 @@ class Mw2mpApp : public rex::ReXApp {
     std::string hex;
     for (size_t i = 0; i < std::min<size_t>(data.size(), 64); ++i) hex += fmt::format("{:02X}", data[i]);
     REXLOG_INFO("[launch] {} bytes of launch data from the other program: '{}' ({}...)", data.size(), text, hex);
+  }
+
+  // MW3 multiplayer: the ONLINE NOW counter in the menus (mw2mp_online_counter.h; nothing in the other builds).
+  void OnPostLaunchModule(rex::system::XThread* thread) override {
+    (void)thread;
+    mw2mp::online_counter::Start(imgui_drawer(), [this](std::function<void()> task) {
+      app_context().CallInUIThreadDeferred(std::move(task));
+    });
   }
 
   // The native renderer compiles the pipelines earlier runs used before the game starts (mw2mp_native_precompile.h).

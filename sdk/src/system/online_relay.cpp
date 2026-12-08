@@ -245,6 +245,7 @@ struct LobbyCopy {
 };
 std::mutex g_lobby_mutex;
 std::vector<LobbyCopy> g_lobby_copies;
+std::atomic<int> g_lobby_consoles{-1};  // LobbyConsoles: -1 until the lobby runs
 
 std::vector<Broker> ConfiguredBrokers() {
   std::vector<Broker> brokers;
@@ -447,6 +448,7 @@ void RebuildLobbyCopies() {
       if (e.local_port && e.ip && e.port) copies.push_back({system_link::GuestPort(e.local_port), e.ip, e.port});
     }
   }
+  g_lobby_consoles.store(int(g_session.peers.size()), std::memory_order_relaxed);
   std::lock_guard lock(g_lobby_mutex);
   g_lobby_copies = std::move(copies);
 }
@@ -1053,6 +1055,7 @@ void StartLobby(uint32_t public_ip) {
     return;
   }
   Post(true, false, 0, public_ip, true);
+  g_lobby_consoles.store(0, std::memory_order_relaxed);
 }
 
 std::vector<std::pair<uint32_t, uint16_t>> LobbyCopies(uint16_t guest_port) {
@@ -1063,6 +1066,8 @@ std::vector<std::pair<uint32_t, uint16_t>> LobbyCopies(uint16_t guest_port) {
   }
   return out;
 }
+
+int LobbyConsoles() { return g_lobby_consoles.load(std::memory_order_relaxed); }
 
 void Stop() { Post(false, false, 0, 0); }
 

@@ -21,6 +21,9 @@ uint32_t TextureMipsMinus();
 // The level loaded ("mapname" dvar), or empty when not known yet. Any thread (it reads guest memory only).
 std::string MapName();
 
+// The "cl_ingame" dvar: 1 in a match, 0 in the menus, -1 when not found (yet). Any thread.
+int InGame();
+
 // Split screen (Spec Ops co-op): the renderer's scene views in the frame just shown, each a half-height resolve of the
 // scene target after real drawing. Ring thread, once a frame. Two in a row for a while turn the split cull on.
 void NoteSceneViews(uint32_t half_height_views);
