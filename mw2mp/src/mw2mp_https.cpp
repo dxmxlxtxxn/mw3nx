@@ -21,6 +21,8 @@
 #include <vector>
 #endif
 
+extern "C" void RexSwitchPerfSetThreadName(uint32_t handle, const char* name);
+
 namespace mw2mp::https {
 
 bool SplitUrl(const std::string& url, std::string* host, std::string* path) {
@@ -41,6 +43,8 @@ bool Request(const std::string&, const std::string&, const std::string&, const s
   reply->error = "not on the console";
   return false;
 }
+
+bool StartBackgroundThread(void (*)(void*), void*, size_t, const char*) { return false; }
 
 #else
 
@@ -73,7 +77,38 @@ std::string Header(const std::string& head, const char* name) {
   return {};
 }
 
+struct ThreadStart {
+  void (*entry)(void*);
+  void* arg;
+  char name[32];
+};
+
+void ThreadTrampoline(void* p) {
+  ThreadStart start = *static_cast<ThreadStart*>(p);
+  delete static_cast<ThreadStart*>(p);
+  RexSwitchPerfSetThreadName(threadGetCurHandle(), start.name);
+  start.entry(start.arg);
+}
+
 }  // namespace
+
+bool StartBackgroundThread(void (*entry)(void*), void* arg, size_t stack_size, const char* name) {
+  auto* start = new ThreadStart{entry, arg, {}};
+  std::snprintf(start->name, sizeof(start->name), "%s", name);
+  auto* thread = new Thread;  // lives as long as the thread (for the life of the program)
+  if (R_FAILED(threadCreate(thread, ThreadTrampoline, start, nullptr, stack_size, 0x3F, -2))) {
+    delete start;
+    delete thread;
+    return false;
+  }
+  if (R_FAILED(threadStart(thread))) {
+    threadClose(thread);
+    delete start;
+    delete thread;
+    return false;
+  }
+  return true;
+}
 
 bool Request(const std::string& host, const std::string& method, const std::string& path,
              const std::string& extra_headers, const std::string& body, Reply* reply, size_t max_body,

@@ -19,12 +19,15 @@
 #include <thread>
 
 #include "mw2mp_graphics_preset.h"
+#include "mw2mp_https.h"
 
 namespace mw2mp::online_counter {
 
 #if defined(MW3_GAME) && !defined(MW3_CAMPAIGN)
 
 namespace {
+
+void svc_sleep_seconds(int s) { std::this_thread::sleep_for(std::chrono::seconds(s)); }
 
 std::atomic<bool> g_show{false};
 std::atomic<bool> g_alive{false};  // a dialog exists
@@ -66,27 +69,43 @@ class Counter final : public rex::ui::ImGuiDialog {
 
 }  // namespace
 
+struct Context {
+  rex::ui::ImGuiDrawer* drawer;
+  std::function<void(std::function<void()>)> post_to_ui;
+};
+
+void Watch(void* p) {
+  const Context ctx = *static_cast<Context*>(p);
+  delete static_cast<Context*>(p);
+  // The game's own start first (logos, the first menu): nothing is drawn over it.
+  svc_sleep_seconds(30);
+  while (true) {
+    svc_sleep_seconds(1);
+    const int consoles = rex::system::online::relay::LobbyConsoles();
+    const int in_game = mw2mp::gfx_preset::InGame();
+    g_count.store(std::max(0, consoles), std::memory_order_relaxed);
+    // In the menus with the lobby running ("cl_ingame" found and off; not found: nothing is shown).
+    const bool show = consoles >= 0 && in_game == 0;
+    g_show.store(show, std::memory_order_relaxed);
+    if (show && !g_alive.exchange(true)) {
+      rex::ui::ImGuiDrawer* drawer = ctx.drawer;
+      ctx.post_to_ui([drawer] { new Counter(drawer); });  // deletes itself when hidden
+    }
+  }
+}
+
 void Start(rex::ui::ImGuiDrawer* drawer, std::function<void(std::function<void()>)> post_to_ui) {
   if (!drawer) {
     return;
   }
-  std::thread([drawer, post_to_ui] {
-    // The game's own start first (logos, the first menu): nothing is drawn over it.
-    std::this_thread::sleep_for(std::chrono::seconds(30));
-    while (true) {
-      std::this_thread::sleep_for(std::chrono::seconds(1));
-      const int consoles = rex::system::online::relay::LobbyConsoles();
-      const int in_game = mw2mp::gfx_preset::InGame();
-      g_count.store(std::max(0, consoles), std::memory_order_relaxed);
-      // In the menus with the lobby running ("cl_ingame" found and off; not found: nothing is shown).
-      const bool menus = in_game == 0;
-      const bool show = consoles >= 0 && menus;
-      g_show.store(show, std::memory_order_relaxed);
-      if (show && !g_alive.exchange(true)) {
-        post_to_ui([drawer] { new Counter(drawer); });  // deletes itself when hidden
-      }
-    }
-  }).detach();
+  // A libnx thread at the lowest priority, as the game's own (a std::thread is suspected of stopping multiplayer's
+  // start in a test build). Refused: no counter, the game goes on.
+  auto* ctx = new Context{drawer, std::move(post_to_ui)};
+  if (!mw2mp::https::StartBackgroundThread(Watch, ctx, 0x8000, "online counter")) {
+    delete ctx;
+    REXLOG_WARN("[online] no thread for the ONLINE NOW counter: not shown");
+    return;
+  }
   REXLOG_INFO("[online] the ONLINE NOW counter shows in the menus while the lobby runs");
 }
 

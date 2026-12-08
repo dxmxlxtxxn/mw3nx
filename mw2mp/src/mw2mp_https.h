@@ -30,4 +30,8 @@ bool Request(const std::string& host, const std::string& method, const std::stri
 // "https://host/path" -> host and path. False for anything else.
 bool SplitUrl(const std::string& url, std::string* host, std::string* path);
 
+// A background thread made with libnx (as the game's own), at the lowest priority on any core, with a name for the
+// profiler. False when the console refuses it: the caller goes on without it.
+bool StartBackgroundThread(void (*entry)(void*), void* arg, size_t stack_size, const char* name);
+
 }  // namespace mw2mp::https
