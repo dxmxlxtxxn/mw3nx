@@ -50,6 +50,10 @@ extern "C" void RexSwitchPerfSetReport(bool on);
 REXCVAR_DEFINE_BOOL(mw3nx_perf_reports, false, "MW2",
                     "Anonymous performance reports (fps, long frames, map, clocks; nothing personal), sent when a level "
                     "ends: see PRIVACY.md. Unset, the installer's answer (perf_reports.txt) decides");
+REXCVAR_DEFINE_BOOL(mw3nx_online_counter, false, "MW2",
+                    "MW3 multiplayer: ONLINE NOW (the consoles in the global lobby) in a corner of the menus. Off "
+                    "until it is known not to stop multiplayer from starting (a test build went black with it)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_BOOL(mw3nx_update_check, true, "MW2",
                     "Installed program: look for a newer mw3nx release on GitHub as the game starts, and offer to "
                     "download its NSP to the SD card before the game begins");
@@ -242,6 +246,9 @@ class Mw2mpApp : public rex::ReXApp {
   // MW3 multiplayer: the ONLINE NOW counter in the menus (mw2mp_online_counter.h; nothing in the other builds).
   void OnPostLaunchModule(rex::system::XThread* thread) override {
     (void)thread;
+    if (!REXCVAR_GET(mw3nx_online_counter)) {
+      return;
+    }
     mw2mp::online_counter::Start(imgui_drawer(), [this](std::function<void()> task) {
       app_context().CallInUIThreadDeferred(std::move(task));
     });

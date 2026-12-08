@@ -71,13 +71,15 @@ void Start(rex::ui::ImGuiDrawer* drawer, std::function<void(std::function<void()
     return;
   }
   std::thread([drawer, post_to_ui] {
+    // The game's own start first (logos, the first menu): nothing is drawn over it.
+    std::this_thread::sleep_for(std::chrono::seconds(30));
     while (true) {
       std::this_thread::sleep_for(std::chrono::seconds(1));
       const int consoles = rex::system::online::relay::LobbyConsoles();
       const int in_game = mw2mp::gfx_preset::InGame();
       g_count.store(std::max(0, consoles), std::memory_order_relaxed);
-      // In the menus with the lobby running. "cl_ingame" not found: the map decides (empty: the menus).
-      const bool menus = in_game == 0 || (in_game < 0 && mw2mp::gfx_preset::MapName().empty());
+      // In the menus with the lobby running ("cl_ingame" found and off; not found: nothing is shown).
+      const bool menus = in_game == 0;
       const bool show = consoles >= 0 && menus;
       g_show.store(show, std::memory_order_relaxed);
       if (show && !g_alive.exchange(true)) {
