@@ -113,8 +113,13 @@ The standalone `.nro` files (`mw3mp.nro`, `mw3sp.nro`) are only used during deve
 
 ### Tips
 
-- Use **sys-clk** with a profile for the title ID `01F2D6C0A9E50000`. mw2nx recommends CPU 1785 MHz, GPU 614 MHz and
-  memory 2133 MHz; without a profile, multiplayer loses about half its frame rate.
+- **Raise the CPU clock.** The port is limited by the CPU, not the GPU. Use **sys-clk** (or Ultrahand's clock
+  overlay) with a profile for the title ID `01F2D6C0A9E50000`: CPU 1785 MHz, GPU 614 MHz and memory 1600 MHz or more
+  (2133 MHz if your setup allows it).
+  - Players' performance reports show the difference. At the stock 1020 MHz CPU, New York's streets in the campaign
+    averaged about 25 fps with constant stutters. At 1581-1785 MHz the same mission holds 42-46 fps.
+  - Raising only the GPU barely helps: docked at 768 MHz with the CPU at 1020 MHz still averaged about 44 fps.
+  - Without a profile, multiplayer loses about half its frame rate.
 - The first time you load each map its shaders are compiled and there may be stutters; after that the map loads with
   its cache ready.
 
