@@ -10,12 +10,16 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/memory/utils.h>
+#include <rex/system/kernel_state.h>
 #include <rex/system/xthread.h>
+
+#include "mw2mp_perf_reports.h"
 
 REX_EXTERN(__imp__sub_822AE590);  // the game's Sleep(ms)
 
@@ -67,6 +71,15 @@ std::string NameOf(uint32_t handle) {
   return handle ? fmt::format("{:08X}", handle) : std::string("?");
 }
 
+// The guest thread's name for a report ("" when the handle is unknown).
+std::string ThreadName(uint32_t handle) {
+  if (!handle) {
+    return "?";
+  }
+  auto thread = REX_KERNEL_OBJECTS()->LookupObject<rex::system::XThread>(handle);
+  return thread ? mw2mp::perf_reports::CleanName(thread->name()) : NameOf(handle);
+}
+
 void Report(Turnstile& t, uint32_t address, uint32_t word, uint8_t mine, uint64_t waited_ns) {
   const uint64_t now = NowNs();
   uint64_t last = t.reported_ns.load(std::memory_order_relaxed);
@@ -99,6 +112,15 @@ void Report(Turnstile& t, uint32_t address, uint32_t word, uint8_t mine, uint64_
               "ticket {:02X}; the last to pass: ticket {:02X} by thread {}{}",
               address, word, next, serving, NameOf(CurrentHandle()), double(waited_ns) / 1e9, mine, before,
               NameOf(p.thread.load(std::memory_order_relaxed)), list);
+  // The same, short, for the anonymous performance reports (the players who said yes).
+  const Ticket& s = t.tickets[serving];
+  char fields[256];
+  std::snprintf(fields, sizeof(fields), "ev=turnstile;kind=gate;at=%08X;wait=%.0f;waiter=%s;pend=%u;serving=%s;"
+                "passed=%d;last=%s", address, double(waited_ns) / 1e9, ThreadName(CurrentHandle()).c_str(),
+                unsigned(uint8_t(next - serving)), ThreadName(s.thread.load(std::memory_order_relaxed)).c_str(),
+                s.passed_ns.load(std::memory_order_relaxed) >= s.taken_ns.load(std::memory_order_relaxed) ? 1 : 0,
+                ThreadName(p.thread.load(std::memory_order_relaxed)).c_str());
+  mw2mp::perf_reports::Event(fields);
 }
 
 }  // namespace

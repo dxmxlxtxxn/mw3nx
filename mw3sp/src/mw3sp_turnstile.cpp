@@ -17,12 +17,16 @@
 #include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <string>
 
 #include <rex/hook.h>
 #include <rex/logging.h>
 #include <rex/memory/utils.h>
+#include <rex/system/kernel_state.h>
 #include <rex/system/xthread.h>
+
+#include "mw2mp_perf_reports.h"
 
 REX_EXTERN(__imp__sub_822A5968);  // the game's Sleep(ms)
 
@@ -76,6 +80,15 @@ std::string NameOf(uint32_t handle) {
   return handle ? fmt::format("{:08X}", handle) : std::string("?");
 }
 
+// The guest thread's name for a report ("" when the handle is unknown).
+std::string ThreadName(uint32_t handle) {
+  if (!handle) {
+    return "?";
+  }
+  auto thread = REX_KERNEL_OBJECTS()->LookupObject<rex::system::XThread>(handle);
+  return thread ? mw2mp::perf_reports::CleanName(thread->name()) : NameOf(handle);
+}
+
 void Report(Turnstile& t, const char* kind, uint32_t address, uint32_t serving_offset, uint32_t word, uint8_t mine,
             uint64_t waited_ns) {
   const uint64_t now = NowNs();
@@ -111,6 +124,17 @@ void Report(Turnstile& t, const char* kind, uint32_t address, uint32_t serving_o
               kind, address, serving_offset, word, next, serving, NameOf(CurrentHandle()), double(waited_ns) / 1e9,
               mine, before, NameOf(p.thread.load(std::memory_order_relaxed)),
               p_served ? double(now - p_served) / 1e9 : -1.0, list);
+  // The same, short, for the anonymous performance reports (the players who said yes): the thread that waits, the
+  // ticket being served and its taker, and the last thread served.
+  const Ticket& s = t.tickets[serving];
+  char fields[256];
+  std::snprintf(fields, sizeof(fields), "ev=turnstile;kind=%s;at=%08X;wait=%.0f;waiter=%s;pend=%u;serving=%s;served=%d;"
+                "last=%s;last_s=%.0f", kind, address, double(waited_ns) / 1e9, ThreadName(CurrentHandle()).c_str(),
+                unsigned(uint8_t(next - serving)), ThreadName(s.thread.load(std::memory_order_relaxed)).c_str(),
+                s.served_ns.load(std::memory_order_relaxed) >= s.taken_ns.load(std::memory_order_relaxed) ? 1 : 0,
+                ThreadName(p.thread.load(std::memory_order_relaxed)).c_str(),
+                p_served ? double(now - p_served) / 1e9 : -1.0);
+  mw2mp::perf_reports::Event(fields);
 }
 
 // The guest code's steps. Returns the serving byte's value once it equals the caller's ticket.

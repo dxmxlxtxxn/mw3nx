@@ -31,6 +31,7 @@
 //   shaders that reach the ring, and mw2mp_native_draws.cpp draws the
 //   geometry. See docs/native-renderer.md.
 
+#include "mw2mp_perf_reports.h"
 #include "mw2mp_native_render.h"
 #include "../../mw2mp_graphics_preset.h"  // adaptive shadows (draw work)
 #include "../mw2mp_native_system.h"
@@ -5414,6 +5415,17 @@ class NativeRenderSystem final : public rex::system::IGraphicsSystem {
                   stall_now[1] - stall_prev_[1], stall_now[2] - stall_prev_[2], stall_now[3] - stall_prev_[3],
                   stall_now[4] - stall_prev_[4]);
       rex::system::LogGuestWaits(5000.0, true);
+      // The first stall of the run, for the anonymous performance reports (the players who said yes).
+      static bool stall_reported = false;
+      if (!stall_reported) {
+        stall_reported = true;
+        char fields[160];
+        std::snprintf(fields, sizeof(fields), "ev=stall;swaps=%llu;packets=%llu;draws=%llu;cut_waits=%llu",
+                      (unsigned long long)swaps, (unsigned long long)(stall_now[0] - stall_prev_[0]),
+                      (unsigned long long)(stall_now[1] - stall_prev_[1]),
+                      (unsigned long long)(stall_now[4] - stall_prev_[4]));
+        mw2mp::perf_reports::Event(fields);
+      }
     } else {
       swaps_last_report_ = swaps;
     }

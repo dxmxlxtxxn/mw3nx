@@ -31,7 +31,9 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <atomic>
 #include <fstream>
+#include <mutex>
 #include <sstream>
 #include <vector>
 #endif
@@ -54,6 +56,19 @@ void RexSwitchPerfSetThreadName(u32 handle, const char* name);
 
 namespace mw2mp::perf_reports {
 
+std::string CleanName(const std::string& name, size_t max) {
+  std::string out;
+  for (const char c : name) {
+    if (out.size() >= max || c == '(') {
+      break;  // XThread names end in "(F80000xx)": the handle, not useful in a report
+    }
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+      out += c;
+    }
+  }
+  return out.empty() ? "unnamed" : out;
+}
+
 bool InstallerSaidYes(const std::string& folder) {
   std::ifstream in(folder + "/perf_reports.txt");
   std::string word;
@@ -63,6 +78,7 @@ bool InstallerSaidYes(const std::string& folder) {
 #if !defined(__SWITCH__)
 
 void Start(bool, void (*)(const char*)) {}
+void Event(const char*) {}
 
 #else
 
@@ -92,6 +108,11 @@ constexpr size_t kMaxThreads = 160;         // switch_perf.cpp's thread table
 constexpr int kTopThreads = 3;              // the busiest threads named in a report, besides the ring
 
 void (*g_log)(const char*) = nullptr;
+std::atomic<bool> g_on{false};
+std::atomic<bool> g_send_now{false};  // an event waits: send it without waiting for a level change
+std::atomic<int> g_events{0};
+constexpr int kMaxEvents = 4;  // event lines per run
+std::mutex g_files;            // perf_pending.txt: the reporter's thread and Event's callers
 Thread g_thread;
 uint32_t g_session = 0;  // random per start: groups one run's lines, nothing more
 unsigned g_segment_index = 0;
@@ -338,6 +359,7 @@ void WriteLines(const std::string& path, const std::vector<std::string>& lines) 
 }
 
 void Queue(const std::string& line) {
+  std::lock_guard<std::mutex> lock(g_files);
   auto lines = ReadLines(PendingPath());
   lines.push_back(line);
   if (lines.size() > size_t(kMaxPending)) {
@@ -379,7 +401,9 @@ bool Post(const std::string& line) {
 
 // Sends what waits, oldest first; stops at the first failure (the rest waits for the next level change).
 void SendPending() {
+  std::unique_lock<std::mutex> lock(g_files);
   auto lines = ReadLines(PendingPath());
+  lock.unlock();
   if (lines.empty()) {
     return;
   }
@@ -387,8 +411,18 @@ void SendPending() {
   while (sent < lines.size() && sent < 10 && Post(lines[sent])) {
     ++sent;
   }
-  lines.erase(lines.begin(), lines.begin() + sent);
-  WriteLines(PendingPath(), lines);
+  // Lines an event added meanwhile stay: drop only the sent ones from what is in the file now.
+  lock.lock();
+  auto now = ReadLines(PendingPath());
+  for (size_t i = 0; i < sent; ++i) {
+    auto it = std::find(now.begin(), now.end(), lines[i]);
+    if (it != now.end()) {
+      now.erase(it);
+    }
+  }
+  WriteLines(PendingPath(), now);
+  lines = now;
+  lock.unlock();
   Log("[perf-reports] %zu report(s) sent, %zu waiting", sent, lines.size());
 }
 
@@ -468,7 +502,7 @@ void Main(void*) {
     }
     // Send in the first seconds after a level change (the loading screen) or from the menus, never later in a level.
     ++quiet;
-    if (want_send && (quiet <= 10 || map.empty())) {
+    if ((want_send && (quiet <= 10 || map.empty())) || g_send_now.exchange(false)) {
       want_send = false;
       SendPending();
     }
@@ -476,6 +510,21 @@ void Main(void*) {
 }
 
 }  // namespace
+
+void Event(const char* fields) {
+  if (!g_on.load() || g_events.fetch_add(1) >= kMaxEvents) {
+    return;
+  }
+  char text[640];
+  std::snprintf(text, sizeof(text), "v=%s;g=%s;map=%s;%s;model=%d;run=%08x", Version().c_str(), kGame,
+                mw2mp::gfx_preset::MapName().c_str(), fields, Model(), g_session);
+  std::string line = text;
+  char sig[16];
+  std::snprintf(sig, sizeof(sig), ";k=%08x", Fnv(kSalt + line));
+  Queue(line + sig);
+  Log("[perf-reports] event queued: %s", text);
+  g_send_now = true;
+}
 
 void Start(bool on, void (*log)(const char* text)) {
   g_log = log;
@@ -488,6 +537,7 @@ void Start(bool on, void (*log)(const char* text)) {
   g_session = uint32_t(r);
   // 0x3F: the lowest priority, so it only runs when no game thread wants the core. Small stack, any core.
   if (R_SUCCEEDED(threadCreate(&g_thread, Main, nullptr, nullptr, 0x8000, 0x3F, -2))) {
+    g_on = true;
     threadStart(&g_thread);
     Log("[perf-reports] on: anonymous performance numbers once a level ends (PRIVACY.md)");
   }

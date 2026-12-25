@@ -25,6 +25,16 @@ Each report is one line of text that covers one level you played (a map or a mis
 | `ring`, `tot`, `t1`-`t3` | how busy the game's threads were, in % of one CPU core: the render thread, all threads together (400 = the 4 cores), and the three busiest others with a short name from the game itself (for example `t1=MainXThr:62`). Read from the counter the console already keeps for every thread |
 | `k` | a checksum, so lines that the game did not write can be thrown away |
 
+**Freeze reports.** When the game freezes (it stops drawing), it can also send up to 4 short event lines in that
+run. Each one has `v`, `g`, `map`, `model`, `run` and `k` as above, plus:
+
+| Field | Meaning |
+|---|---|
+| `ev` | `stall` (no new frame for 20 s) or `turnstile` (a game thread waited over 2 s for its turn in the game's job system) |
+| `swaps`, `packets`, `draws`, `cut_waits` | (`stall`) frames drawn so far, and the GPU commands the game sent in the last 20 s |
+| `kind`, `at`, `wait`, `pend`, `served`, `passed`, `last_s` | (`turnstile`) which job-system lock or gate, its address in the game's memory, the seconds waited, how many threads wait, whether the thread whose turn it is got it, and how long ago the last turn was |
+| `waiter`, `serving`, `last` | (`turnstile`) the names of the game threads involved, as the game names them (for example `MainXThread`, `Worker1`) |
+
 **It never contains:** your user name or gamertag, your console's serial number or any other ID that stays the same,
 your saves, your game files, your contacts or friends, or what you type.
 
