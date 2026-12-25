@@ -22,6 +22,7 @@ Each report is one line of text that covers one level you played (a map or a mis
 | `res` | the game's internal resolution |
 | `run`, `n` | a random number made fresh each time the game starts, and the level's order in that run. They group one run's lines together and say nothing about you or your console |
 | `part` | 1 when the game was closed in the middle of the level |
+| `ring`, `tot`, `t1`-`t3` | how busy the game's threads were, in % of one CPU core: the render thread, all threads together (400 = the 4 cores), and the three busiest others with a short name from the game itself (for example `t1=MainXThr:62`). Read from the counter the console already keeps for every thread |
 | `k` | a checksum, so lines that the game did not write can be thrown away |
 
 **It never contains:** your user name or gamertag, your console's serial number or any other ID that stays the same,

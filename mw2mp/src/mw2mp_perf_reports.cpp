@@ -47,6 +47,7 @@ extern "C" {
 uint64_t RexSwitchPerfFrames(void);
 uint32_t RexSwitchPerfHitches(void);
 uint32_t RexSwitchPerfResolutionGet(void);
+size_t RexSwitchPerfThreadTicks(u32* handles, char (*names)[32], u64* ticks, size_t max);
 void RexSwitchPerfSetThreadName(u32 handle, const char* name);
 }
 #endif
@@ -87,6 +88,8 @@ constexpr int kMinSegmentSeconds = 60;      // shorter levels say nothing useful
 constexpr int kMaxPending = 20;             // lines kept for later; older ones go
 constexpr int kNetTimeoutSeconds = 6;
 constexpr int kFpsBuckets = 128;
+constexpr size_t kMaxThreads = 160;         // switch_perf.cpp's thread table
+constexpr int kTopThreads = 3;              // the busiest threads named in a report, besides the ring
 
 void (*g_log)(const char*) = nullptr;
 Thread g_thread;
@@ -116,12 +119,99 @@ std::string CurrentPath() {
   return Dir() + "perf_current.txt";
 }
 
+// A thread's name for a report: letters and digits, 8 at most ("Main XThread (F8..." -> "MainXThr").
+std::string ShortName(const char* name) {
+  std::string out;
+  for (const char* c = name; *c && out.size() < 8; ++c) {
+    if ((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9')) {
+      out += *c;
+    }
+  }
+  return out.empty() ? "unnamed" : out;
+}
+
+// CPU time per thread (system ticks), from the counter the kernel keeps for every thread (InfoType_ThreadTickCount,
+// read by switch_perf.cpp's table). One svcGetInfo per thread once a second, on this lowest-priority thread.
+struct ThreadClock {
+  u32 handles[kMaxThreads] = {};
+  char names[kMaxThreads][32] = {};
+  u64 ticks[kMaxThreads] = {};
+  size_t count = 0;
+
+  // Each thread's ticks since the last call, by name, added to `use`. A thread seen for the first time adds nothing.
+  template <typename Add>
+  void Step(ThreadClock& now, Add&& add) {
+    now.count = RexSwitchPerfThreadTicks(now.handles, now.names, now.ticks, kMaxThreads);
+    for (size_t i = 0; i < now.count; ++i) {
+      for (size_t j = 0; j < count; ++j) {
+        if (handles[j] == now.handles[i]) {
+          if (now.ticks[i] > ticks[j]) {
+            add(now.names[i], now.ticks[i] - ticks[j]);
+          }
+          break;
+        }
+      }
+    }
+    std::memcpy(handles, now.handles, sizeof(handles));
+    std::memcpy(names, now.names, sizeof(names));
+    std::memcpy(ticks, now.ticks, sizeof(ticks));
+    count = now.count;
+  }
+};
+ThreadClock g_clock, g_clock_now;  // the reporter's thread only
+
+template <typename Add>
+void StepClock(Add&& add) {
+  g_clock.Step(g_clock_now, add);
+}
+
 struct Segment {
   std::string map;
   uint32_t seconds = 0;  // seconds with frames (loading screens and the HOME menu left out)
   uint64_t frames = 0;
   uint32_t hitches = 0;  // frames over 45 ms
   uint32_t hist[kFpsBuckets] = {};
+  uint64_t span = 0;  // system ticks of the counted seconds
+  uint64_t all = 0;   // CPU ticks of every thread in them
+  std::vector<std::pair<std::string, uint64_t>> use;  // CPU ticks per thread name in them
+
+  void AddCpu(const char* name, uint64_t t) {
+    all += t;
+    // The render thread by its full name ("GPU native recorder" shortens to the same 8 letters).
+    const std::string n = std::strcmp(name, "GPU native ring") == 0 ? "ring" : ShortName(name);
+    for (auto& u : use) {
+      if (u.first == n) {
+        u.second += t;
+        return;
+      }
+    }
+    use.emplace_back(n, t);
+  }
+  // ";ring=..;tot=..;t1=name:..;t2=..;t3=..": % of one core for the render thread and the busiest others, tot for
+  // all threads together (400 = the 4 cores).
+  std::string CpuFields() const {
+    if (!span) {
+      return {};
+    }
+    auto pct = [&](uint64_t t) { return int(double(t) * 100.0 / double(span) + 0.5); };
+    uint64_t ring = 0;
+    std::vector<std::pair<std::string, uint64_t>> others;
+    for (const auto& u : use) {
+      if (u.first == "ring") {
+        ring = u.second;
+      } else {
+        others.push_back(u);
+      }
+    }
+    std::sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
+    char text[160];
+    int len = std::snprintf(text, sizeof(text), ";ring=%d;tot=%d", pct(ring), pct(all));
+    for (int i = 0; i < kTopThreads && i < int(others.size()) && len < int(sizeof(text)); ++i) {
+      len += std::snprintf(text + len, sizeof(text) - len, ";t%d=%s:%d", i + 1, others[i].first.c_str(),
+                           pct(others[i].second));
+    }
+    return text;
+  }
 
   void Add(double fps, uint32_t long_frames) {
     ++seconds;
@@ -209,7 +299,7 @@ std::string Line(const Segment& seg, bool partial) {
   Clocks(mhz);
   const uint32_t res = RexSwitchPerfResolutionGet();
   const bool docked = appletGetOperationMode() == AppletOperationMode_Console;
-  char text[512];
+  char text[640];
   std::snprintf(text, sizeof(text),
                 "v=%s;g=%s;map=%s;s=%u;avg=%.1f;p1=%d;p5=%d;p50=%d;u30=%u;u50=%u;h45=%u;dock=%d;model=%d;cpu=%u;"
                 "gpu=%u;emc=%u;res=%ux%u;run=%08x;n=%u;part=%d",
@@ -217,7 +307,7 @@ std::string Line(const Segment& seg, bool partial) {
                 seg.seconds ? double(seg.frames) / seg.seconds : 0.0, seg.Low(0.01), seg.Low(0.05), seg.Low(0.5),
                 seg.Under(30), seg.Under(50), seg.hitches, docked ? 1 : 0, Model(), mhz[0], mhz[1], mhz[2],
                 res >> 16, res & 0xFFFF, g_session, g_segment_index, partial ? 1 : 0);
-  std::string line = text;
+  std::string line = text + seg.CpuFields();
   char sig[16];
   std::snprintf(sig, sizeof(sig), ";k=%08x", Fnv(kSalt + line));
   return line + sig;
@@ -227,7 +317,7 @@ std::vector<std::string> ReadLines(const std::string& path) {
   std::vector<std::string> lines;
   std::ifstream in(path);
   for (std::string l; std::getline(in, l);) {
-    if (!l.empty() && l.size() < 600) {
+    if (!l.empty() && l.size() < 800) {
       lines.push_back(l);
     }
   }
@@ -329,6 +419,7 @@ void Main(void*) {
   uint64_t last_frames = RexSwitchPerfFrames();
   uint32_t last_hitches = RexSwitchPerfHitches();
   u64 last_tick = armGetSystemTick();
+  StepClock([](const char*, uint64_t) {});
   uint32_t checkpoint_at = kCheckpointSeconds;
   int quiet = 0;  // seconds since the last level change
 
@@ -355,9 +446,16 @@ void Main(void*) {
     }
     // Under 5 fps is a loading screen or the HOME menu: not part of the level's numbers. Elapsed over 2 s: the
     // console slept.
-    if (!map.empty() && fps >= 5.0 && elapsed < 2.0) {
+    const bool counted = !map.empty() && fps >= 5.0 && elapsed < 2.0;
+    if (counted) {
       seg.Add(fps, long_frames);
+      seg.span += uint64_t(elapsed * double(freq));
     }
+    StepClock([&](const char* name, uint64_t t) {
+      if (counted) {
+        seg.AddCpu(name, t);
+      }
+    });
     if (seg.seconds >= uint32_t(kSegmentMaxSeconds)) {
       Close(seg);
       const std::string keep = seg.map;
