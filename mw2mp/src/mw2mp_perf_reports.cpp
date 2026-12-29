@@ -186,6 +186,23 @@ void StepClock(Add&& add) {
   g_clock.Step(g_clock_now, add);
 }
 
+// The SoC's temperature (ts service, sessions on 10.0.0+), as switch_perf.cpp reads it: the system lowers clocks
+// near 70 degrees, so a slow level can be told apart from a hot console. 0 when unknown.
+float SocTemperature() {
+  static bool started = false, has = false;
+  static TsSession soc{};
+  if (!started) {
+    started = true;
+    has = hosversionAtLeast(10, 0, 0) && R_SUCCEEDED(tsInitialize()) &&
+          R_SUCCEEDED(tsOpenSession(&soc, TsDeviceCode_LocationExternal));
+  }
+  float degrees = 0.0f;
+  if (!has || R_FAILED(tsSessionGetTemperature(&soc, &degrees))) {
+    return 0.0f;
+  }
+  return degrees;
+}
+
 struct Segment {
   std::string map;
   uint32_t seconds = 0;  // seconds with frames (loading screens and the HOME menu left out)
@@ -193,6 +210,9 @@ struct Segment {
   uint32_t hitches = 0;  // frames over 45 ms
   uint32_t hist[kFpsBuckets] = {};
   uint64_t span = 0;  // system ticks of the counted seconds
+  double temp_sum = 0.0;  // SoC temperature (degrees C) over the counted seconds that had one
+  uint32_t temp_n = 0;
+  float temp_max = 0.0f;
   uint64_t all = 0;   // CPU ticks of every thread in them
   std::vector<std::pair<std::string, uint64_t>> use;  // CPU ticks per thread name in them
 
@@ -225,8 +245,12 @@ struct Segment {
       }
     }
     std::sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
-    char text[160];
+    char text[200];
     int len = std::snprintf(text, sizeof(text), ";ring=%d;tot=%d", pct(ring), pct(all));
+    if (temp_n) {
+      len += std::snprintf(text + len, sizeof(text) - len, ";soc=%.0f;socmax=%.0f", temp_sum / temp_n,
+                           double(temp_max));
+    }
     for (int i = 0; i < kTopThreads && i < int(others.size()) && len < int(sizeof(text)); ++i) {
       len += std::snprintf(text + len, sizeof(text) - len, ";t%d=%s:%d", i + 1, others[i].first.c_str(),
                            pct(others[i].second));
@@ -484,6 +508,11 @@ void Main(void*) {
     if (counted) {
       seg.Add(fps, long_frames);
       seg.span += uint64_t(elapsed * double(freq));
+      if (const float t = SocTemperature(); t > 0.0f) {
+        seg.temp_sum += t;
+        ++seg.temp_n;
+        seg.temp_max = std::max(seg.temp_max, t);
+      }
     }
     StepClock([&](const char* name, uint64_t t) {
       if (counted) {
