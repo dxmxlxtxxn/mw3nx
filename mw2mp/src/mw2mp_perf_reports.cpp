@@ -31,11 +31,15 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
+#include <iterator>
 #include <atomic>
 #include <fstream>
 #include <mutex>
 #include <sstream>
 #include <vector>
+
+#include <zlib.h>
 #endif
 
 extern "C" const char* RexSwitchLogDir(void);
@@ -49,6 +53,7 @@ extern "C" {
 uint64_t RexSwitchPerfFrames(void);
 uint32_t RexSwitchPerfHitches(void);
 uint32_t RexSwitchPerfResolutionGet(void);
+uint64_t RexSwitchPerfFenceWaitTicks(void);
 size_t RexSwitchPerfThreadTicks(u32* handles, char (*names)[32], u64* ticks, size_t max);
 void RexSwitchPerfSetThreadName(u32 handle, const char* name);
 }
@@ -79,6 +84,10 @@ bool InstallerSaidYes(const std::string& folder) {
 
 void Start(bool, void (*)(const char*)) {}
 void Event(const char*) {}
+bool On() {
+  return false;
+}
+void ListWritten(const std::string&, const std::string&, size_t) {}
 
 #else
 
@@ -101,7 +110,9 @@ constexpr int kBootDelaySeconds = 45;       // the logos and the first menu go f
 constexpr int kCheckpointSeconds = 300;     // the level so far, on the SD card
 constexpr int kSegmentMaxSeconds = 1200;    // a long stay on one level is cut in 20 minute reports
 constexpr int kMinSegmentSeconds = 60;      // shorter levels say nothing useful
-constexpr int kMaxPending = 20;             // lines kept for later; older ones go
+constexpr int kMaxPending = 30;             // lines kept for later; older ones go
+constexpr size_t kMaxLine = 60000;          // a pipeline list's part; a sheet cell holds 50,000 characters of text
+constexpr size_t kListPart = 40000;         // base64 characters per ev=plist line
 constexpr int kNetTimeoutSeconds = 6;
 constexpr int kFpsBuckets = 128;
 constexpr size_t kMaxThreads = 160;         // switch_perf.cpp's thread table
@@ -132,6 +143,9 @@ void Log(const char* fmt, ...) {
 
 std::string Dir() {
   return RexSwitchLogDir();
+}
+std::string ListsSentPath() {
+  return Dir() + "perf_lists_sent.txt";
 }
 std::string PendingPath() {
   return Dir() + "perf_pending.txt";
@@ -214,6 +228,7 @@ struct Segment {
   uint32_t temp_n = 0;
   float temp_max = 0.0f;
   uint64_t all = 0;   // CPU ticks of every thread in them
+  uint64_t gpu_wait = 0;  // ticks inside waiting nvFenceWait calls in them (the GPU not done yet)
   std::vector<std::pair<std::string, uint64_t>> use;  // CPU ticks per thread name in them
 
   void AddCpu(const char* name, uint64_t t) {
@@ -246,7 +261,7 @@ struct Segment {
     }
     std::sort(others.begin(), others.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
     char text[200];
-    int len = std::snprintf(text, sizeof(text), ";ring=%d;tot=%d", pct(ring), pct(all));
+    int len = std::snprintf(text, sizeof(text), ";ring=%d;tot=%d;gpuw=%d", pct(ring), pct(all), pct(gpu_wait));
     if (temp_n) {
       len += std::snprintf(text + len, sizeof(text) - len, ";soc=%.0f;socmax=%.0f", temp_sum / temp_n,
                            double(temp_max));
@@ -362,7 +377,7 @@ std::vector<std::string> ReadLines(const std::string& path) {
   std::vector<std::string> lines;
   std::ifstream in(path);
   for (std::string l; std::getline(in, l);) {
-    if (!l.empty() && l.size() < 800) {
+    if (!l.empty() && l.size() < kMaxLine) {
       lines.push_back(l);
     }
   }
@@ -450,6 +465,109 @@ void SendPending() {
   Log("[perf-reports] %zu report(s) sent, %zu waiting", sent, lines.size());
 }
 
+// --- Pipeline lists (ev=plist) -------------------------------------------------------------------------------------
+
+struct ListJob {
+  std::string map, path;
+  size_t records = 0;
+};
+std::mutex g_lists_lock;
+std::vector<ListJob> g_lists;  // written lists waiting for the reporter's thread
+
+// base64url without padding: nothing in it needs escaping in the form's body.
+std::string Base64Url(const uint8_t* data, size_t size) {
+  static const char kTable[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  std::string out;
+  out.reserve((size + 2) / 3 * 4);
+  size_t i = 0;
+  for (; i + 2 < size; i += 3) {
+    const uint32_t v = (uint32_t(data[i]) << 16) | (uint32_t(data[i + 1]) << 8) | data[i + 2];
+    out += kTable[v >> 18];
+    out += kTable[(v >> 12) & 63];
+    out += kTable[(v >> 6) & 63];
+    out += kTable[v & 63];
+  }
+  if (i < size) {
+    const uint32_t v = (uint32_t(data[i]) << 16) | (i + 1 < size ? uint32_t(data[i + 1]) << 8 : 0);
+    out += kTable[v >> 18];
+    out += kTable[(v >> 12) & 63];
+    if (i + 1 < size) {
+      out += kTable[(v >> 6) & 63];
+    }
+  }
+  return out;
+}
+
+// How many records of each level's list were sent already (perf_lists_sent.txt: "map count" lines).
+size_t SentRecords(const std::string& map) {
+  for (const auto& l : ReadLines(ListsSentPath())) {
+    const size_t space = l.find(' ');
+    if (space != std::string::npos && l.compare(0, space, map) == 0) {
+      return size_t(std::strtoul(l.c_str() + space + 1, nullptr, 10));
+    }
+  }
+  return 0;
+}
+
+void SetSentRecords(const std::string& map, size_t records) {
+  auto lines = ReadLines(ListsSentPath());
+  std::erase_if(lines, [&](const std::string& l) { return l.compare(0, map.size() + 1, map + " ") == 0; });
+  lines.push_back(map + " " + std::to_string(records));
+  WriteLines(ListsSentPath(), lines);
+}
+
+// The reporter's thread: a written list compressed (zlib), in base64url, split into lines of kListPart characters.
+// Sent again only once it has grown by a tenth (and 20 records) since the last one sent.
+void QueueList(const ListJob& job) {
+  const size_t sent = SentRecords(job.map);
+  if (job.records < 20 || (sent && job.records < sent + std::max<size_t>(20, sent / 10))) {
+    return;
+  }
+  std::ifstream in(job.path, std::ios::binary);
+  std::vector<uint8_t> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  if (raw.size() < 16 || raw.size() > 8 * 1024 * 1024) {
+    return;
+  }
+  uLongf packed_size = compressBound(uLong(raw.size()));
+  std::vector<uint8_t> packed(packed_size);
+  if (compress2(packed.data(), &packed_size, raw.data(), uLong(raw.size()), 9) != Z_OK) {
+    return;
+  }
+  const std::string text = Base64Url(packed.data(), packed_size);
+  const size_t parts = (text.size() + kListPart - 1) / kListPart;
+  if (parts > 8) {
+    Log("[perf-reports] pipeline list %s: too big to send (%zu characters)", job.map.c_str(), text.size());
+    return;
+  }
+  uint32_t header[4] = {};
+  std::memcpy(header, raw.data(), sizeof(header));
+  for (size_t i = 0; i < parts; ++i) {
+    char head[256];
+    std::snprintf(head, sizeof(head), "v=%s;g=%s;map=%s;ev=plist;lv=%u;rs=%u;n=%u;bytes=%zu;part=%zu/%zu;run=%08x;data=",
+                  Version().c_str(), kGame, job.map.c_str(), header[1], header[2], header[3], raw.size(), i + 1,
+                  parts, g_session);
+    std::string line = head + text.substr(i * kListPart, kListPart);
+    char sig[16];
+    std::snprintf(sig, sizeof(sig), ";k=%08x", Fnv(kSalt + line));
+    Queue(line + sig);
+  }
+  SetSentRecords(job.map, job.records);
+  Log("[perf-reports] pipeline list %s: %u records queued (%zu bytes packed, %zu line(s))", job.map.c_str(),
+      header[3], size_t(packed_size), parts);
+  g_send_now = true;
+}
+
+void QueueWrittenLists() {
+  std::vector<ListJob> jobs;
+  {
+    std::lock_guard<std::mutex> lock(g_lists_lock);
+    jobs.swap(g_lists);
+  }
+  for (const auto& job : jobs) {
+    QueueList(job);
+  }
+}
+
 void Close(Segment& seg) {
   if (!seg.map.empty() && seg.seconds >= uint32_t(kMinSegmentSeconds)) {
     Queue(Line(seg, false));
@@ -477,6 +595,7 @@ void Main(void*) {
   uint64_t last_frames = RexSwitchPerfFrames();
   uint32_t last_hitches = RexSwitchPerfHitches();
   u64 last_tick = armGetSystemTick();
+  uint64_t last_gpu_wait = RexSwitchPerfFenceWaitTicks();
   StepClock([](const char*, uint64_t) {});
   uint32_t checkpoint_at = kCheckpointSeconds;
   int quiet = 0;  // seconds since the last level change
@@ -489,6 +608,9 @@ void Main(void*) {
     const double elapsed = double(now - last_tick) / double(freq);
     const double fps = elapsed > 0.0 ? double(frames - last_frames) / elapsed : 0.0;
     const uint32_t long_frames = hitches - last_hitches;
+    const uint64_t gpu_wait = RexSwitchPerfFenceWaitTicks();
+    const uint64_t gpu_wait_delta = gpu_wait - last_gpu_wait;
+    last_gpu_wait = gpu_wait;
     last_tick = now;
     last_frames = frames;
     last_hitches = hitches;
@@ -508,6 +630,7 @@ void Main(void*) {
     if (counted) {
       seg.Add(fps, long_frames);
       seg.span += uint64_t(elapsed * double(freq));
+      seg.gpu_wait += gpu_wait_delta;
       if (const float t = SocTemperature(); t > 0.0f) {
         seg.temp_sum += t;
         ++seg.temp_n;
@@ -531,6 +654,7 @@ void Main(void*) {
     }
     // Send in the first seconds after a level change (the loading screen) or from the menus, never later in a level.
     ++quiet;
+    QueueWrittenLists();  // lists are written while a level loads: queued here, sent with the level's report
     if ((want_send && (quiet <= 10 || map.empty())) || g_send_now.exchange(false)) {
       want_send = false;
       SendPending();
@@ -539,6 +663,18 @@ void Main(void*) {
 }
 
 }  // namespace
+
+bool On() {
+  return g_on.load();
+}
+
+void ListWritten(const std::string& map, const std::string& path, size_t records) {
+  if (!g_on.load() || map.empty()) {
+    return;
+  }
+  std::lock_guard<std::mutex> lock(g_lists_lock);
+  g_lists.push_back(ListJob{map, path, records});
+}
 
 void Event(const char* fields) {
   if (!g_on.load() || g_events.fetch_add(1) >= kMaxEvents) {

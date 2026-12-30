@@ -1318,6 +1318,11 @@ u64 RexSwitchPerfFrames(void) {
 u32 RexSwitchPerfHitches(void) {
   return g_hitches_total.load(std::memory_order_relaxed);
 }
+/* System ticks spent so far inside nvFenceWait calls that wait (the ring and the presenter waiting for the GPU), for
+ * the anonymous performance reports. */
+u64 RexSwitchPerfFenceWaitTicks(void) {
+  return g_calls[kFenceWait].ticks.load(std::memory_order_relaxed);
+}
 u32 RexSwitchPerfResolutionGet(void) {
   return g_resolution.load(std::memory_order_relaxed);
 }

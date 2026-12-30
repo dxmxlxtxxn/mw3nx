@@ -23,6 +23,7 @@ Each report is one line of text that covers one level you played (a map or a mis
 | `run`, `n` | a random number made fresh each time the game starts, and the level's order in that run. They group one run's lines together and say nothing about you or your console |
 | `part` | 1 when the game was closed in the middle of the level |
 | `ring`, `tot`, `t1`-`t3` | how busy the game's threads were, in % of one CPU core: the render thread, all threads together (400 = the 4 cores), and the three busiest others with a short name from the game itself (for example `t1=MainXThr:62`). Read from the counter the console already keeps for every thread |
+| `gpuw` | how long, in % of the level's time, the game waited for the GPU to finish its work (tells a GPU-bound level from a CPU-bound one) |
 | `soc`, `socmax` | the console chip's average and highest temperature during the level, in degrees C (tells a hot console from a heavy level) |
 | `k` | a checksum, so lines that the game did not write can be thrown away |
 
@@ -35,6 +36,13 @@ run. Each one has `v`, `g`, `map`, `model`, `run` and `k` as above, plus:
 | `swaps`, `packets`, `draws`, `cut_waits` | (`stall`) frames drawn so far, and the GPU commands the game sent in the last 20 s |
 | `kind`, `at`, `wait`, `pend`, `served`, `passed`, `last_s` | (`turnstile`) which job-system lock or gate, its address in the game's memory, the seconds waited, how many threads wait, whether the thread whose turn it is got it, and how long ago the last turn was |
 | `waiter`, `serving`, `last` | (`turnstile`) the names of the game threads involved, as the game names them (for example `MainXThread`, `Worker1`) |
+
+**Pipeline lists.** On a map or mission that mw3nx does not ship a pipeline list for yet, the game records which
+GPU pipelines the level uses, so the level loads them in advance next time instead of stuttering. The list stays on
+your SD card (`pipelines/` in the game's folder), and is sent once compressed, in one or a few lines (`ev=plist`),
+when the level ends; it is sent again only if it grows by a tenth. It holds GPU state settings and fingerprints of
+the game's shaders: nothing about you, and no game files. The lists from all players are merged into the next release,
+so everyone gets those levels without the stutter.
 
 **It never contains:** your user name or gamertag, your console's serial number or any other ID that stays the same,
 your saves, your game files, your contacts or friends, or what you type.

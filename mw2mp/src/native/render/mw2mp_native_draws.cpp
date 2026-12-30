@@ -31,6 +31,7 @@
 //   rectangle lists, line loops and vertex formats without a direct Vulkan
 //   equivalent.
 
+#include "mw2mp_perf_reports.h"
 #include "mw2mp_native_draws.h"
 #include "mw2mp_native_blend.h"
 #include "../mw2mp_render_formats.h"
@@ -17832,24 +17833,34 @@ class VulkanDrawsImpl final : public VulkanDraws {
 
   // End of a frame (UpdateLoadWindow): a new level plays its list back and starts a new recording; going back to the
   // menu writes the recording.
+  //
+  // Besides the developer's mw2mp_native_record_map_lists (every level), a level the NSP ships no list for is recorded
+  // when the player said yes to the anonymous performance reports: its list stays beside the game (the player's next
+  // visit plays it back, PathMapListRead) and the reports send it (ev=plist), so the next release can ship it.
   void UpdateMap(bool in_match) {
-    static const bool record = REXCVAR_GET(mw2mp_native_record_map_lists);
-    map_record_ = record;
+    static const bool record_all = REXCVAR_GET(mw2mp_native_record_map_lists);
     std::string map = mw2mp::gfx_preset::MapName();
     if (map.empty() || map == map_) {
-      if (record && !in_match && in_match_previous_) {
+      if (map_record_ && !in_match && in_match_previous_) {
         WriteMapList();
       }
       return;
     }
-    if (record) {
+    if (map_record_) {
       WriteMapList();
-      map_seen_.clear();
-      ++map_mission_;
-      last_key_valid_ = false;  // the next draw goes through the cells, which see the new stamp
     }
+    map_seen_.clear();
+    ++map_mission_;
+    last_key_valid_ = false;  // the next draw goes through the cells, which see the new stamp
     map_ = std::move(map);
+    map_auto_ = !ShippedMapList(map_) && mw2mp::perf_reports::On();
+    map_record_ = record_all || map_auto_;
     StartMapWarm();
+  }
+
+  // Whether the NSP's RomFS has this level's list (romfs:/pipelines/<map>.bin).
+  static bool ShippedMapList(const std::string& map) {
+    return PathMapListRead(map) != PathMapList(map);
   }
 
   // Ring: this level's pipelines added to its file, merged with what the file has. A few hundred KB, written while
@@ -17900,6 +17911,9 @@ class VulkanDrawsImpl final : public VulkanDraws {
     }
     REXLOG_INFO("[native] map list {}: {} pipelines ({} new of {} drawn){}", path.string(), records.size(),
                 records.size() - before, map_seen_.size(), ok ? "" : ": could not write it");
+    if (ok && map_auto_) {
+      mw2mp::perf_reports::ListWritten(map_, path.string(), records.size());
+    }
   }
 
   bool MapWarmBusy() const {
@@ -20338,7 +20352,8 @@ class VulkanDrawsImpl final : public VulkanDraws {
   // Per-level lists (UpdateMap). Ring only, but for the warm threads' atomics and map_warm_records_ (read-only while
   // they run).
   std::string map_;                        // the level whose list is played back / recorded
-  bool map_record_ = false;                // mw2mp_native_record_map_lists
+  bool map_record_ = false;                // mw2mp_native_record_map_lists, or map_auto_
+  bool map_auto_ = false;                  // this level has no shipped list and the performance reports are on
   uint32_t map_mission_ = 1;               // per level; the cells' stamp (0 = never seen)
   std::unordered_set<uint64_t> map_seen_;  // XXH3 of the keys this level drew
   std::vector<PipelineRecord> map_warm_records_;
